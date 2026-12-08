@@ -1,6 +1,6 @@
 import 'package:barber_core/barber_core.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-
+import '../features/manager/gate.dart';
 import 'config.dart';
 
 /// آدرس فهرست سرورها. خالی = خاموش (فقط سرور اصلی).
@@ -8,7 +8,16 @@ const String kRegistryUrl = 'https://script.google.com/macros/s/AKfycbxR0G1ac1CU
 
 const String _kSaved = 'cust_servers';
 
-/// فهرست سرورهایی که مشتری باید در آن‌ها دنبال آرایشگاه و نوبت بگردد.
+/// آدرس پایهٔ Worker (کسب‌وکارهای پولی روی آن هستند)
+String get kWorkerBase {
+  try {
+    return Uri.parse(kGateUrl).origin;
+  } catch (_) {
+    return '';
+  }
+}
+
+/// فهرست سرورهایی که مشتری باید در آن‌ها دنبال کسب‌وکار و نوبت بگردد.
 class ServerRegistry {
   static List<String> _cache = <String>[];
   static DateTime? _at;
@@ -76,11 +85,21 @@ class ServerRegistry {
     } catch (_) {}
   }
 
-  /// برای جستجوی آرایشگاه‌ها
+  /// برای جستجوی کسب‌وکارها: سرور رایگان + Worker + سرورهای قدیمی فهرست
   static Future<List<String>> forSearch(String current) async =>
-      _unique(<String>[current, kDefaultApiUrl, ...await remote()]);
+      _unique(<String>[
+        current,
+        kDefaultApiUrl,
+        kWorkerBase,
+        ...await remote(),
+      ]);
 
   /// برای «نوبت‌های من»
   static Future<List<String>> forBookings(String current) async =>
-      _unique(<String>[current, kDefaultApiUrl, ...await saved()]);
+      _unique(<String>[
+        current,
+        kDefaultApiUrl,
+        kWorkerBase,
+        ...await saved(),
+      ]);
 }
