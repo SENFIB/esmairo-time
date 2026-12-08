@@ -10,11 +10,15 @@ import '../../app/strings_pay.dart';
 import '../../app/strings_s6.dart';
 import '../../app/theme.dart';
 import '../../app/widgets.dart';
+import 'gate.dart';
 import 'pay_api.dart';
 import 'shop_api.dart';
 
-/// پرداخت تتر. بعد از تأیید، کد فعال‌سازی با ایمیل ارسال می‌شود
-/// و صفحه فقط پیام «در حال آماده‌سازی» را نشان می‌دهد.
+String _x(String lang, String fa, String en, String ar) =>
+    lang == 'fa' ? fa : (lang == 'ar' ? ar : en);
+
+/// پرداخت تتر. بعد از تأیید، کد فعال‌سازی همان لحظه نمایش داده می‌شود.
+/// نتیجه: با pop یک String برمی‌گرداند (کد فعال‌سازی، یا 'renewed' برای تمدید).
 class PayPage extends StatefulWidget {
   const PayPage({
     super.key,
@@ -26,7 +30,9 @@ class PayPage extends StatefulWidget {
     this.shopName = '',
     this.phone = '',
     this.email = '',
+    this.renew = false,
   }) : assert(ctx != null || settings != null);
+
   final ShopCtx? ctx;
   final AppSettings? settings;
   final PlanDef plan;
@@ -36,14 +42,17 @@ class PayPage extends StatefulWidget {
   final String phone;
   final String email;
 
+  /// true = تمدید کسب‌وکار فعلی (کد صاحب کسب‌وکار باید روی دستگاه فعال باشد)
+  final bool renew;
+
   @override
   State<PayPage> createState() => _PayPageState();
 }
 
 class _PayPageState extends State<PayPage> {
   final _tx = TextEditingController();
-  final _emailC = TextEditingController();
   late final PayApi _api = PayApi(_st);
+
   PayOrder? _order;
   PayResult? _paid;
   String? _fatal;
@@ -51,8 +60,6 @@ class _PayPageState extends State<PayPage> {
   bool _busy = false;
   bool _polling = false;
   bool _rejected = false;
-  bool _needEmail = false;
-  String _email = '';
   String _reviewId = '';
   Timer? _timer;
   Timer? _poll;
@@ -61,19 +68,14 @@ class _PayPageState extends State<PayPage> {
 
   AppSettings get _st => widget.ctx?.api.settings ?? widget.settings!;
   String get _lang => _st.lang;
+  bool get _isRenew => widget.renew || widget.ctx != null;
   String get _shopName => widget.ctx?.session.shop.name ?? widget.shopName;
   String get _phoneVal => widget.ctx?.session.shop.phone ?? widget.phone;
 
   @override
   void initState() {
     super.initState();
-    _email = widget.email.trim();
-    if (_email.isEmpty) {
-      _needEmail = true;
-      _loading = false;
-    } else {
-      _create();
-    }
+    _create();
   }
 
   @override
@@ -81,7 +83,6 @@ class _PayPageState extends State<PayPage> {
     _timer?.cancel();
     _poll?.cancel();
     _tx.dispose();
-    _emailC.dispose();
     super.dispose();
   }
 
@@ -96,7 +97,7 @@ class _PayPageState extends State<PayPage> {
     });
   }
 
-  /// بررسی خودکار وضعیت هر ۴۵ ثانیه (بعد از ثبت مبلغ ناهمخوان)
+  /// بررسی خودکار وضعیت هر ۴۵ ثانیه
   void _startPoll() {
     _poll?.cancel();
     _poll = Timer.periodic(const Duration(seconds: 45), (_) {
@@ -116,33 +117,16 @@ class _PayPageState extends State<PayPage> {
     toast(context, PayT(_lang).t('copied'));
   }
 
-  bool _emailOk(String v) =>
-      RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(v.trim());
-
-  void _emailNext() {
-    final b = BuyT(_lang);
-    if (!_emailOk(_emailC.text)) {
-      toast(context, b.t('need_email'));
-      return;
-    }
-    setState(() {
-      _email = _emailC.text.trim();
-      _needEmail = false;
-      _loading = true;
-      _fatal = null;
-    });
-    _create();
-  }
-
   Future<void> _create() async {
     try {
       final o = await _api.create(
         widget.plan.key,
         widget.months,
         lang: _lang,
-        email: _email,
+        email: widget.email.trim(),
         phone: _phoneVal,
         shopName: _shopName,
+        renew: _isRenew,
       );
       if (!mounted) return;
       _order = o;
@@ -159,21 +143,15 @@ class _PayPageState extends State<PayPage> {
 
   void _newOrder() {
     _poll?.cancel();
-    final backToEmail = _fatal == 'BAD_EMAIL';
     setState(() {
       _fatal = null;
       _order = null;
       _reviewId = '';
       _rejected = false;
       _tx.clear();
-      if (backToEmail) {
-        _needEmail = true;
-        _loading = false;
-      } else {
-        _loading = true;
-      }
+      _loading = true;
     });
-    if (!backToEmail) _create();
+    _create();
   }
 
   Future<void> _submit() async {
@@ -200,7 +178,10 @@ class _PayPageState extends State<PayPage> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
-    if (res != null && mounted) _handle(res, t);
+    if (res != null && mounted) {
+      _handle(res, t);
+      if (!res.isPaid && res.status == 'pending') _startPoll();
+    }
   }
 
   Future<void> _status({bool silent = false}) async {
@@ -232,6 +213,9 @@ class _PayPageState extends State<PayPage> {
     if (r.isPaid) {
       _poll?.cancel();
       _timer?.cancel();
+      if (!_isRenew && r.licenseKey.isNotEmpty) {
+        Clipboard.setData(ClipboardData(text: r.licenseKey));
+      }
       setState(() => _paid = r);
     } else if (r.status == 'rejected') {
       _poll?.cancel();
@@ -241,6 +225,22 @@ class _PayPageState extends State<PayPage> {
     } else if (!silent) {
       toast(context, t.t('still_pending'));
     }
+  }
+
+  /// فعال‌سازی دستگاه با کدی که تازه گرفته شده
+  Future<void> _activate() async {
+    final st = _st;
+    final lang = _lang;
+    final info = await Navigator.of(context).push<GateInfo>(MaterialPageRoute(
+      builder: (_) => GateCodePage(deviceId: st.deviceId, lang: lang),
+    ));
+    if (info == null || !mounted) return;
+    await st.setGate(info);
+    if (!mounted) return;
+    toast(
+        context,
+        _x(lang, 'کد فعال شد.', 'Code activated.', 'تم تفعيل الرمز.'));
+    Navigator.of(context).pop(_paid?.licenseKey ?? '');
   }
 
   Widget _card(List<Widget> children) => Padding(
@@ -284,6 +284,13 @@ class _PayPageState extends State<PayPage> {
 
   String _fatalText(PayT t, BuyT b) {
     final c = _fatal ?? '';
+    if (c == 'NOT_OWNER') {
+      return _x(
+          _lang,
+          'برای تمدید باید با کد صاحب کسب‌وکار وارد شده باشید.',
+          'To renew, you must be signed in with the owner code.',
+          'للتجديد يجب تسجيل الدخول برمز المالك.');
+    }
     return b.has('err_$c') ? b.t('err_$c') : t.errorCode(c);
   }
 
@@ -304,27 +311,6 @@ class _PayPageState extends State<PayPage> {
               padding: EdgeInsets.all(48),
               child: Center(child: CircularProgressIndicator()),
             )
-          else if (_needEmail)
-            _card([
-              GlassField(
-                controller: _emailC,
-                label: b.t('f_email'),
-                icon: Icons.mail_outline_rounded,
-                keyboard: TextInputType.emailAddress,
-                ltr: true,
-                onSubmitted: (_) => _emailNext(),
-              ),
-              const SizedBox(height: 8),
-              Text(b.t('email_hint'),
-                  style: TextStyle(
-                      color: muted(context), fontSize: 12.5, height: 1.5)),
-              const SizedBox(height: 14),
-              GradientButton(
-                label: b.t('cont'),
-                icon: Icons.arrow_forward_rounded,
-                onPressed: _emailNext,
-              ),
-            ])
           else if (_fatal != null)
             _card([
               Text(_fatalText(t, b), style: const TextStyle(height: 1.6)),
@@ -336,31 +322,7 @@ class _PayPageState extends State<PayPage> {
               ),
             ])
           else if (_paid != null)
-            _card([
-              const Center(
-                  child: GradientIcon(Icons.check_circle_rounded, size: 56)),
-              const SizedBox(height: 12),
-              Center(
-                child: Text(t.t('paid_ok'),
-                    style: const TextStyle(
-                        fontSize: 18, fontWeight: FontWeight.w800)),
-              ),
-              const SizedBox(height: 12),
-              Text(
-                b.t('paid_wait', {
-                  'e': _email,
-                  'h': kBuyWaitHours,
-                  'id': _paid!.payId,
-                }),
-                style: TextStyle(color: muted(context), height: 1.7),
-              ),
-              const SizedBox(height: 14),
-              GradientButton(
-                label: b.t('done'),
-                icon: Icons.check_rounded,
-                onPressed: () => Navigator.of(context).pop(),
-              ),
-            ])
+            ..._paidWidgets(t, lang)
           else if (_rejected)
             _card([
               Text(t.t('card_rejected', {'id': o?.payId ?? ''}),
@@ -377,6 +339,80 @@ class _PayPageState extends State<PayPage> {
         ],
       ),
     );
+  }
+
+  List<Widget> _paidWidgets(PayT t, String lang) {
+    final r = _paid!;
+    final key = r.licenseKey;
+    return [
+      _card([
+        const Center(child: GradientIcon(Icons.check_circle_rounded, size: 56)),
+        const SizedBox(height: 12),
+        Center(
+          child: Text(t.t('paid_ok'),
+              style:
+                  const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+        ),
+        const SizedBox(height: 12),
+        if (_isRenew) ...[
+          Text(
+              _x(lang, 'اشتراک شما تمدید شد.', 'Your subscription is renewed.',
+                  'تم تجديد اشتراكك.'),
+              style: TextStyle(color: muted(context), height: 1.7)),
+          const SizedBox(height: 14),
+          GradientButton(
+            label: _x(lang, 'تمام', 'Done', 'تم'),
+            icon: Icons.check_rounded,
+            onPressed: () => Navigator.of(context).pop('renewed'),
+          ),
+        ] else if (key.isNotEmpty) ...[
+          _copyRow(
+              _x(lang, 'کد فعال‌سازی شما', 'Your activation code',
+                  'رمز التفعيل الخاص بك'),
+              key),
+          const SizedBox(height: 8),
+          Text(
+              _x(
+                  lang,
+                  'کد کپی شد. آن را جایی نگه دارید و با دکمهٔ زیر فعال کنید.',
+                  'The code was copied. Keep it safe and activate it with the button below.',
+                  'تم نسخ الرمز. احتفظ به وفعّله بالزر أدناه.'),
+              style: TextStyle(
+                  color: muted(context), fontSize: 12.5, height: 1.6)),
+          const SizedBox(height: 14),
+          GradientButton(
+            label: _x(lang, 'فعال‌سازی با همین کد', 'Activate with this code',
+                'التفعيل بهذا الرمز'),
+            icon: Icons.vpn_key_rounded,
+            onPressed: _activate,
+          ),
+          const SizedBox(height: 8),
+          GradientButton(
+            outlined: true,
+            label: _x(lang, 'بعداً', 'Later', 'لاحقاً'),
+            icon: Icons.check_rounded,
+            onPressed: () => Navigator.of(context).pop(key),
+          ),
+        ] else ...[
+          Text(
+              _x(
+                  lang,
+                  'پرداخت تأیید شد. اگر کد نمایش داده نشد با پشتیبانی تماس بگیرید.',
+                  'Payment confirmed. If no code is shown, contact support.',
+                  'تم تأكيد الدفع. إذا لم يظهر الرمز تواصل مع الدعم.'),
+              style: TextStyle(color: muted(context), height: 1.7)),
+          const SizedBox(height: 8),
+          Text('${t.t('order_id')}: ${r.payId}',
+              style: TextStyle(color: muted(context), fontSize: 12)),
+          const SizedBox(height: 14),
+          GradientButton(
+            label: _x(lang, 'تمام', 'Done', 'تم'),
+            icon: Icons.check_rounded,
+            onPressed: () => Navigator.of(context).pop(),
+          ),
+        ],
+      ]),
+    ];
   }
 
   Widget _timeLine(PayT t, String lang) {
