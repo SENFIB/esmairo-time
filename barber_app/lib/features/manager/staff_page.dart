@@ -224,7 +224,7 @@ class _StaffPageState extends State<StaffPage> {
       String msg;
       if (e is GateException) {
         final String ec = '${e.code ?? ''}';
-        msg = gateErrText(_lang, ec);
+        msg = '${gateErrText(_lang, ec) ?? ''}';
       } else {
         msg = T6(_lang).error(e);
       }
