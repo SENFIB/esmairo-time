@@ -1,5 +1,5 @@
 name: barber_app
-description: اپ نوبت‌دهی آرایشگاه (مشتری و آرایشگاه در یک برنامه)
+description: ESMAIRO Time - اپ نوبت‌دهی برای هر کسب‌وکار (مشتری و کسب‌وکار در یک برنامه)
 publish_to: 'none'
 version: 1.0.0+1
 environment:
