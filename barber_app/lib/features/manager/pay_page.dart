@@ -3,23 +3,18 @@ import 'package:barber_core/barber_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../app/currency.dart';
-import '../../app/fmt.dart';
 import '../../app/plans_config.dart';
 import '../../app/settings.dart';
+import '../../app/strings_buy.dart';
 import '../../app/strings_pay.dart';
 import '../../app/strings_s6.dart';
 import '../../app/theme.dart';
 import '../../app/widgets.dart';
 import 'pay_api.dart';
-import 'plan_move.dart';
 import 'shop_api.dart';
 
-/// صفحه‌ی پرداخت. method: 'usdt' یا 'card'.
-///
-/// دو حالت دارد:
-/// - مدیر واردشده (`ctx` داده شود): بعد از پرداخت پلن را فعال می‌کند و `true` برمی‌گرداند.
-/// - ثبت‌نام (فقط `settings` داده شود): بعد از پرداخت، کد لایسنس را
-///   (یک `String`) برمی‌گرداند تا در فرم ثبت‌نام پر شود.
+/// پرداخت تتر. بعد از تأیید، کد فعال‌سازی با ایمیل ارسال می‌شود
+/// و صفحه فقط پیام «در حال آماده‌سازی» را نشان می‌دهد.
 class PayPage extends StatefulWidget {
   const PayPage({
     super.key,
@@ -30,17 +25,16 @@ class PayPage extends StatefulWidget {
     this.method = 'usdt',
     this.shopName = '',
     this.phone = '',
+    this.email = '',
   }) : assert(ctx != null || settings != null);
-
   final ShopCtx? ctx;
   final AppSettings? settings;
   final PlanDef plan;
   final int months;
   final String method;
-
-  /// فقط در حالت ثبت‌نام: نام و تلفنی که کاربر تا اینجا نوشته
   final String shopName;
   final String phone;
+  final String email;
 
   @override
   State<PayPage> createState() => _PayPageState();
@@ -48,33 +42,38 @@ class PayPage extends StatefulWidget {
 
 class _PayPageState extends State<PayPage> {
   final _tx = TextEditingController();
-  final _last4 = TextEditingController();
-  final _name = TextEditingController();
-  final _ref = TextEditingController();
+  final _emailC = TextEditingController();
   late final PayApi _api = PayApi(_st);
-
   PayOrder? _order;
   PayResult? _paid;
   String? _fatal;
   bool _loading = true;
   bool _busy = false;
   bool _polling = false;
-  bool _waiting = false; // کارت‌به‌کارت: ثبت شد و منتظر تأیید است
   bool _rejected = false;
+  bool _needEmail = false;
+  String _email = '';
   String _reviewId = '';
   Timer? _timer;
   Timer? _poll;
   DateTime _deadline = DateTime.now();
   int _left = 0;
 
-  bool get _isCard => widget.method == 'card';
-
   AppSettings get _st => widget.ctx?.api.settings ?? widget.settings!;
+  String get _lang => _st.lang;
+  String get _shopName => widget.ctx?.session.shop.name ?? widget.shopName;
+  String get _phoneVal => widget.ctx?.session.shop.phone ?? widget.phone;
 
   @override
   void initState() {
     super.initState();
-    _create();
+    _email = widget.email.trim();
+    if (_email.isEmpty) {
+      _needEmail = true;
+      _loading = false;
+    } else {
+      _create();
+    }
   }
 
   @override
@@ -82,13 +81,9 @@ class _PayPageState extends State<PayPage> {
     _timer?.cancel();
     _poll?.cancel();
     _tx.dispose();
-    _last4.dispose();
-    _name.dispose();
-    _ref.dispose();
+    _emailC.dispose();
     super.dispose();
   }
-
-  String get _lang => _st.lang;
 
   void _startTimer(int secs) {
     _timer?.cancel();
@@ -101,7 +96,7 @@ class _PayPageState extends State<PayPage> {
     });
   }
 
-  /// بررسی خودکار وضعیت هر ۴۵ ثانیه (در حالت انتظار تأیید)
+  /// بررسی خودکار وضعیت هر ۴۵ ثانیه (بعد از ثبت مبلغ ناهمخوان)
   void _startPoll() {
     _poll?.cancel();
     _poll = Timer.periodic(const Duration(seconds: 45), (_) {
@@ -116,27 +111,27 @@ class _PayPageState extends State<PayPage> {
     return h > 0 ? '$h:$m:$sec' : '$m:$sec';
   }
 
-  /// تبدیل ارقام فارسی/عربی به انگلیسی و حذف هر چیز غیر عدد
-  String _asciiDigits(String s) {
-    const fa = '۰۱۲۳۴۵۶۷۸۹';
-    const ar = '٠١٢٣٤٥٦٧٨٩';
-    final b = StringBuffer();
-    for (final r in s.runes) {
-      final c = String.fromCharCode(r);
-      var i = fa.indexOf(c);
-      if (i < 0) i = ar.indexOf(c);
-      if (i >= 0) {
-        b.write(i);
-      } else if (r >= 48 && r <= 57) {
-        b.write(c);
-      }
-    }
-    return b.toString();
-  }
-
   void _copy(String v) {
     Clipboard.setData(ClipboardData(text: v));
     toast(context, PayT(_lang).t('copied'));
+  }
+
+  bool _emailOk(String v) =>
+      RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(v.trim());
+
+  void _emailNext() {
+    final b = BuyT(_lang);
+    if (!_emailOk(_emailC.text)) {
+      toast(context, b.t('need_email'));
+      return;
+    }
+    setState(() {
+      _email = _emailC.text.trim();
+      _needEmail = false;
+      _loading = true;
+      _fatal = null;
+    });
+    _create();
   }
 
   Future<void> _create() async {
@@ -144,8 +139,10 @@ class _PayPageState extends State<PayPage> {
       final o = await _api.create(
         widget.plan.key,
         widget.months,
-        method: widget.method,
         lang: _lang,
+        email: _email,
+        phone: _phoneVal,
+        shopName: _shopName,
       );
       if (!mounted) return;
       _order = o;
@@ -162,22 +159,23 @@ class _PayPageState extends State<PayPage> {
 
   void _newOrder() {
     _poll?.cancel();
+    final backToEmail = _fatal == 'BAD_EMAIL';
     setState(() {
-      _loading = true;
       _fatal = null;
       _order = null;
       _reviewId = '';
-      _waiting = false;
       _rejected = false;
       _tx.clear();
-      _last4.clear();
-      _name.clear();
-      _ref.clear();
+      if (backToEmail) {
+        _needEmail = true;
+        _loading = false;
+      } else {
+        _loading = true;
+      }
     });
-    _create();
+    if (!backToEmail) _create();
   }
 
-  /// تتر: ثبت TXID
   Future<void> _submit() async {
     final o = _order;
     if (_busy || o == null) return;
@@ -194,6 +192,7 @@ class _PayPageState extends State<PayPage> {
     } on ApiException catch (e) {
       if (e.code == 'PAY_AMOUNT_MISMATCH' && mounted) {
         setState(() => _reviewId = o.payId);
+        _startPoll();
       }
       if (mounted) toast(context, t.error(e));
     } catch (_) {
@@ -201,57 +200,7 @@ class _PayPageState extends State<PayPage> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
-    if (res != null && mounted) await _handle(res, t);
-  }
-
-  /// کارت‌به‌کارت: ثبت اطلاعات واریز
-  Future<void> _submitCard() async {
-    final o = _order;
-    if (_busy || o == null) return;
-    final t = PayT(_lang);
-    final last4 = _asciiDigits(_last4.text);
-    final name = _name.text.trim();
-    final ref = _ref.text.trim();
-    if (last4.length != 4) {
-      toast(context, t.t('card_need_last4'));
-      return;
-    }
-    if (name.length < 3) {
-      toast(context, t.t('card_need_name'));
-      return;
-    }
-    if (ref.isEmpty) {
-      toast(context, t.t('card_need_ref'));
-      return;
-    }
-    final shopName = widget.ctx?.session.shop.name ?? widget.shopName;
-    final phone = widget.ctx?.session.shop.phone ?? widget.phone;
-    setState(() => _busy = true);
-    PayResult? res;
-    try {
-      res = await _api.card(
-        widget.plan.key,
-        o.payId,
-        last4: last4,
-        payerName: name,
-        refNo: ref,
-        shopName: shopName,
-        phone: phone,
-      );
-    } on ApiException catch (e) {
-      if (mounted) toast(context, t.error(e));
-    } catch (_) {
-      if (mounted) toast(context, t.t('err_NETWORK'));
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-    if (res == null || !mounted) return;
-    if (res.isPaid) {
-      await _handle(res, t);
-    } else {
-      setState(() => _waiting = true);
-      _startPoll();
-    }
+    if (res != null && mounted) _handle(res, t);
   }
 
   Future<void> _status({bool silent = false}) async {
@@ -276,90 +225,21 @@ class _PayPageState extends State<PayPage> {
       _polling = false;
       if (!silent && mounted) setState(() => _busy = false);
     }
-    if (res != null && mounted) await _handle(res, t, silent: silent);
+    if (res != null && mounted) _handle(res, t, silent: silent);
   }
 
-  Future<void> _handle(PayResult r, PayT t, {bool silent = false}) async {
+  void _handle(PayResult r, PayT t, {bool silent = false}) {
     if (r.isPaid) {
       _poll?.cancel();
+      _timer?.cancel();
       setState(() => _paid = r);
-      await _activate();
     } else if (r.status == 'rejected') {
       _poll?.cancel();
       setState(() => _rejected = true);
     } else if (r.status == 'review') {
-      setState(() {
-        if (_isCard) {
-          _waiting = true;
-        } else {
-          _reviewId = r.payId;
-        }
-      });
+      setState(() => _reviewId = r.payId);
     } else if (!silent) {
       toast(context, t.t('still_pending'));
-    }
-  }
-
-  String _filledMsg() {
-    switch (_lang) {
-      case 'en':
-        return 'Payment confirmed. The license code was filled in ✅';
-      case 'ar':
-        return 'تم تأكيد الدفع. تمت تعبئة رمز الترخيص ✅';
-    }
-    return 'پرداخت تأیید شد. کد لایسنس در فرم پر شد ✅';
-  }
-
-  /// مدیر واردشده: لایسنس را با همان مسیر «کد لایسنس دارم» فعال می‌کند.
-  /// ثبت‌نام: فقط کد لایسنس را به صفحه‌ی قبل برمی‌گرداند.
-  Future<void> _activate() async {
-    final r = _paid;
-    if (r == null || r.licenseKey.isEmpty || _busy) return;
-    final ctx = widget.ctx;
-    final nav = Navigator.of(context);
-    final messenger = ScaffoldMessenger.of(context);
-
-    // حالت ثبت‌نام
-    if (ctx == null) {
-      messenger.showSnackBar(SnackBar(content: Text(_filledMsg())));
-      nav.pop(r.licenseKey);
-      return;
-    }
-
-    final st = ctx.api.settings;
-    final lang = st.lang;
-    final t = PayT(lang);
-    final plan = widget.plan.key;
-    setState(() => _busy = true);
-    try {
-      if (plan == ctx.session.shop.plan) {
-        await ctx.api.renew(r.licenseKey);
-        messenger.showSnackBar(SnackBar(content: Text(t.t('activated'))));
-        if (mounted) nav.pop(true);
-        return;
-      }
-      final res = await PlanMover.move(
-        st: st,
-        targetUrl: _api.urlForPlan(plan),
-        license: r.licenseKey,
-        plan: plan,
-      );
-      var msg = moveMsg(lang, 'done');
-      if (res.trimmedStaff > 0 || res.trimmedShifts > 0) {
-        msg +=
-            '\n${moveMsg(lang, 'trim').replaceAll('{a}', '${res.trimmedStaff}').replaceAll('{b}', '${res.trimmedShifts}')}';
-      }
-      messenger.showSnackBar(SnackBar(content: Text(msg)));
-      await restartAfterMove(st, nav);
-      return;
-    } on MoveError catch (e) {
-      if (mounted) toast(context, moveMsg(lang, e.code));
-    } on ApiException catch (e) {
-      if (mounted) toast(context, t.error(e));
-    } catch (_) {
-      if (mounted) toast(context, moveMsg(lang, 'other'));
-    } finally {
-      if (mounted) setState(() => _busy = false);
     }
   }
 
@@ -374,8 +254,7 @@ class _PayPageState extends State<PayPage> {
         ),
       );
 
-  Widget _copyRow(String label, String value,
-      {bool big = false, String? copy}) {
+  Widget _copyRow(String label, String value, {bool big = false}) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -395,7 +274,7 @@ class _PayPageState extends State<PayPage> {
             ),
             IconButton(
               icon: const Icon(Icons.copy_rounded),
-              onPressed: () => _copy(copy ?? value),
+              onPressed: () => _copy(value),
             ),
           ],
         ),
@@ -403,14 +282,20 @@ class _PayPageState extends State<PayPage> {
     );
   }
 
+  String _fatalText(PayT t, BuyT b) {
+    final c = _fatal ?? '';
+    return b.has('err_$c') ? b.t('err_$c') : t.errorCode(c);
+  }
+
   @override
   Widget build(BuildContext context) {
     final lang = SettingsScope.of(context).lang;
     final t = PayT(lang);
+    final b = BuyT(lang);
     final t6 = T6(lang);
     final o = _order;
     return GlassScaffold(
-      title: t.t(_isCard ? 'title_card' : 'title_usdt'),
+      title: t.t('title_usdt'),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(20, 8, 20, 40),
         children: [
@@ -419,9 +304,30 @@ class _PayPageState extends State<PayPage> {
               padding: EdgeInsets.all(48),
               child: Center(child: CircularProgressIndicator()),
             )
+          else if (_needEmail)
+            _card([
+              GlassField(
+                controller: _emailC,
+                label: b.t('f_email'),
+                icon: Icons.mail_outline_rounded,
+                keyboard: TextInputType.emailAddress,
+                ltr: true,
+                onSubmitted: (_) => _emailNext(),
+              ),
+              const SizedBox(height: 8),
+              Text(b.t('email_hint'),
+                  style: TextStyle(
+                      color: muted(context), fontSize: 12.5, height: 1.5)),
+              const SizedBox(height: 14),
+              GradientButton(
+                label: b.t('cont'),
+                icon: Icons.arrow_forward_rounded,
+                onPressed: _emailNext,
+              ),
+            ])
           else if (_fatal != null)
             _card([
-              Text(t.errorCode(_fatal!), style: const TextStyle(height: 1.6)),
+              Text(_fatalText(t, b), style: const TextStyle(height: 1.6)),
               const SizedBox(height: 14),
               GradientButton(
                 label: t.t('retry'),
@@ -439,17 +345,20 @@ class _PayPageState extends State<PayPage> {
                     style: const TextStyle(
                         fontSize: 18, fontWeight: FontWeight.w800)),
               ),
-              const SizedBox(height: 10),
-              Text(t.t('paid_keep'),
-                  style: TextStyle(color: muted(context), height: 1.5)),
+              const SizedBox(height: 12),
+              Text(
+                b.t('paid_wait', {
+                  'e': _email,
+                  'h': kBuyWaitHours,
+                  'id': _paid!.payId,
+                }),
+                style: TextStyle(color: muted(context), height: 1.7),
+              ),
               const SizedBox(height: 14),
-              _copyRow(t.t('paid_license'), _paid!.licenseKey),
-              const SizedBox(height: 10),
               GradientButton(
-                label: t.t('activate_btn'),
-                icon: Icons.bolt_rounded,
-                loading: _busy,
-                onPressed: _activate,
+                label: b.t('done'),
+                icon: Icons.check_rounded,
+                onPressed: () => Navigator.of(context).pop(),
               ),
             ])
           else if (_rejected)
@@ -463,31 +372,8 @@ class _PayPageState extends State<PayPage> {
                 onPressed: _newOrder,
               ),
             ])
-          else if (_waiting && o != null)
-            _card([
-              const Center(
-                  child: GradientIcon(Icons.hourglass_top_rounded, size: 56)),
-              const SizedBox(height: 12),
-              Center(
-                child: Text(t.t('card_wait_title'),
-                    style: const TextStyle(
-                        fontSize: 18, fontWeight: FontWeight.w800)),
-              ),
-              const SizedBox(height: 10),
-              Text(t.t('card_wait', {'id': o.payId}),
-                  style: TextStyle(color: muted(context), height: 1.6)),
-              const SizedBox(height: 14),
-              GradientButton(
-                label: t.t('status_btn'),
-                icon: Icons.sync_rounded,
-                loading: _busy,
-                onPressed: _status,
-              ),
-            ])
           else if (o != null)
-            ...(_isCard
-                ? _cardWidgets(t, t6, o, lang)
-                : _usdtWidgets(t, t6, o, lang)),
+            ..._usdtWidgets(t, t6, o, lang),
         ],
       ),
     );
@@ -504,88 +390,6 @@ class _PayPageState extends State<PayPage> {
     );
   }
 
-  /// ---------- کارت‌به‌کارت ----------
-  List<Widget> _cardWidgets(PayT t, T6 t6, PayOrder o, String lang) {
-    final amount = o.amountValue.round();
-    return [
-      _card([
-        Text(
-          '${t6.t('pl_name_${widget.plan.key}')} · ${t6.t('pl_months', {'n': widget.months})}',
-          style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
-        ),
-        const SizedBox(height: 4),
-        Text(t.t('card_send'), style: TextStyle(color: muted(context))),
-        const SizedBox(height: 14),
-        _copyRow(
-          t.t('amount_toman'),
-          '${fmtNum(amount, lang)} ${t6.t('pl_toman')}',
-          big: true,
-          copy: '$amount',
-        ),
-        const Divider(height: 24),
-        _copyRow(t.t('card_number'), o.cardNumber, copy: o.cardDigits),
-        const SizedBox(height: 12),
-        Text(t.t('card_holder'),
-            style: TextStyle(color: muted(context), fontSize: 12.5)),
-        const SizedBox(height: 4),
-        Text(o.cardHolder,
-            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
-        const SizedBox(height: 12),
-        _timeLine(t, lang),
-        const SizedBox(height: 10),
-        Text('${t.t('order_id')}: ${o.payId}',
-            style: TextStyle(color: muted(context), fontSize: 12)),
-      ]),
-      _card([
-        Text(t.t('card_form_title'),
-            style: const TextStyle(fontWeight: FontWeight.w800, height: 1.5)),
-        const SizedBox(height: 12),
-        GlassField(
-          controller: _last4,
-          label: t.t('card_last4'),
-          icon: Icons.credit_card_rounded,
-          ltr: true,
-        ),
-        const SizedBox(height: 10),
-        GlassField(
-          controller: _name,
-          label: t.t('payer_name'),
-          icon: Icons.person_rounded,
-        ),
-        const SizedBox(height: 10),
-        GlassField(
-          controller: _ref,
-          label: t.t('ref_no'),
-          icon: Icons.tag_rounded,
-          ltr: true,
-          onSubmitted: (_) => _submitCard(),
-        ),
-        const SizedBox(height: 6),
-        Text(t.t('card_note'),
-            style:
-                TextStyle(color: muted(context), fontSize: 12.5, height: 1.5)),
-        const SizedBox(height: 14),
-        GradientButton(
-          label: t.t('card_submit'),
-          icon: Icons.send_rounded,
-          loading: _busy,
-          onPressed: _submitCard,
-        ),
-        if (_left <= 0)
-          Padding(
-            padding: const EdgeInsets.only(top: 6),
-            child: Center(
-              child: TextButton(
-                onPressed: _busy ? null : _newOrder,
-                child: Text(t.t('new_order')),
-              ),
-            ),
-          ),
-      ]),
-    ];
-  }
-
-  /// ---------- تتر ----------
   List<Widget> _usdtWidgets(PayT t, T6 t6, PayOrder o, String lang) {
     final expired = _left <= 0;
     return [
