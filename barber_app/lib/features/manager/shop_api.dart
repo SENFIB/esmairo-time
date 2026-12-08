@@ -3,6 +3,7 @@ import '../../app/config.dart';
 import '../../app/servers.dart';
 import '../../app/settings.dart';
 import '../../app/util.dart';
+import 'gate.dart';
 
 /// هرچه صفحه‌های مدیریت کسب‌وکار لازم دارند در یک بسته
 class ShopCtx {
@@ -22,11 +23,17 @@ class ShopApi {
   ShopApi(this.settings);
   final AppSettings settings;
 
-  ApiClient get _client => ApiClient(settings.apiUrl);
+  /// اگر کد فعال‌سازی هست از Worker، وگرنه از سرور قبلی
+  ApiClient get _client =>
+      ApiClient(settings.shopUrl, headers: settings.shopHeaders);
 
   Future<dynamic> _open(String action, Map<String, dynamic> p,
-          {String? url}) =>
-      ApiClient(url ?? settings.apiUrl).call(action, p);
+      {String? url, bool gate = false}) {
+    final c = gate
+        ? ApiClient(Gate.execUrl, headers: settings.shopHeaders)
+        : ApiClient(url ?? settings.apiUrl);
+    return c.call(action, p);
+  }
 
   Future<dynamic> _auth(String action, [Map<String, dynamic>? p]) =>
       _client.call(action, {
@@ -96,8 +103,13 @@ class ShopApi {
   };
 
   /// عمل را روی سرورها به ترتیب امتحان می‌کند. [notHere] = کدهای «اینجا نیست»
+  /// اگر کد فعال‌سازی باشد فقط از Worker می‌رود.
   Future<ManagerSession> _tryServers(
       String action, Map<String, dynamic> p, Set<String> notHere) async {
+    if (settings.hasGate) {
+      final d = await _open(action, p, gate: true);
+      return _session(d);
+    }
     ApiException? notFound;
     Object? netErr;
     for (final url in _candidates()) {
@@ -124,7 +136,9 @@ class ShopApi {
 
   /// plan = free | basic | pro | special | personal.
   /// برای پلن رایگان licenseKey خالی است.
-  /// serverUrl = آدرس سرور اختصاصی (ویژه/شخصی)؛ اگر خالی باشد از روی پلن
+  /// اگر کد فعال‌سازی مدیر روی دستگاه باشد (و پلن رایگان نباشد)
+  /// ثبت‌نام از Worker می‌رود و لایسنس از کد گرفته می‌شود.
+  /// serverUrl = آدرس سرور قدیمی (فقط مسیر قدیمی)؛ اگر خالی باشد از روی پلن
   /// تشخیص داده می‌شود.
   /// shifts = «09:00-13:00|16:00-22:00» و daysOff = روزهای تعطیل (0 = یکشنبه)
   /// برای مالکی که خودش هم ارائه‌دهنده‌ی خدمت است.
@@ -147,8 +161,11 @@ class ShopApi {
     String bizType = '',
     String gender = '',
   }) async {
+    final viaGate = settings.gateIsOwner && plan != 'free';
+    var lic = licenseKey.trim();
+    if (lic.isEmpty && viaGate) lic = settings.gateLicense;
     final p = <String, dynamic>{
-      'license_key': licenseKey.trim().toUpperCase(),
+      'license_key': lic.toUpperCase(),
       'shop_name': shopName.trim(),
       'phone': normalizeDigits(phone).replaceAll(RegExp(r'[^0-9+]'), ''),
       'username': encodeUsername(username),
@@ -177,6 +194,9 @@ class ShopApi {
         final d = [...daysOff]..sort();
         p['days_off'] = d.join('|');
       }
+    }
+    if (viaGate) {
+      return _session(await _open('register_shop', p, gate: true));
     }
     final url = (serverUrl != null && serverUrl.isNotEmpty)
         ? serverUrl
