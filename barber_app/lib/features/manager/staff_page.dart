@@ -214,14 +214,20 @@ class _StaffPageState extends State<StaffPage> {
     final st = SettingsScope.read(context);
     setState(() => _pubBusy = true);
     try {
-      final c = await Gate.pubCode(st.gateCode, st.deviceId);
+      final String gc = '${st.gateCode ?? ''}';
+      final String dv = '${st.deviceId ?? ''}';
+      final c = await Gate.pubCode(gc, dv);
       if (!mounted) return;
       setState(() => _pub = c.toString());
     } catch (e) {
       if (!mounted) return;
-      final msg = e is GateException
-          ? gateErrText(_lang, e.code)
-          : T6(_lang).error(e);
+      String msg;
+      if (e is GateException) {
+        final String ec = '${e.code ?? ''}';
+        msg = gateErrText(_lang, ec);
+      } else {
+        msg = T6(_lang).error(e);
+      }
       toast(context, msg);
     } finally {
       if (mounted) setState(() => _pubBusy = false);
