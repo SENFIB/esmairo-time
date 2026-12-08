@@ -13,8 +13,8 @@ import '../../app/strings_pay.dart';
 import '../../app/strings_s6.dart';
 import '../../app/util.dart';
 import '../../app/widgets.dart';
+import 'buy_page.dart';
 import 'gate.dart';
-import 'pay_page.dart';
 import 'shifts_editor.dart';
 import 'shop_api.dart';
 
@@ -347,7 +347,7 @@ String _planPrice(String lang, PlanDef p) {
   if (p.autoPay) {
     final usdt = '${fmtNum(p.usdtMonthly.round(), lang)} USDT $perMonth';
     if (lang == 'fa' && p.monthly > 0) {
-      return '$usdt  •  ${fmtNum(p.monthly, lang)} $toman';
+      return '${fmtNum(p.monthly, lang)} $toman $perMonth';
     }
     return usdt;
   }
@@ -399,6 +399,7 @@ List<String> _planFeatures(String lang, PlanDef p) {
       'تا $sh شیفت کاری در روز برای هر نفر',
       'Up to $sh work shifts a day per person',
       'حتى $sh فترات عمل يوميًا لكل شخص');
+
   switch (p.key) {
     case 'basic':
       return [
@@ -661,11 +662,11 @@ class _OwnerSignupPageState extends State<OwnerSignupPage> {
   String _gender = 'both';
   late List<Shift> _shifts;
   List<int> _daysOff = <int>[];
-  int _months = 1;
-  bool _paidLicense = false;
 
   bool get _isFree => widget.plan.isFree;
-  bool get _planNeedsCode => widget.plan.key == 'special';
+
+  /// همهٔ پلن‌های پولی (basic / pro / special) با کد فعال‌سازی ثبت‌نام می‌شوند
+  bool get _planNeedsCode => !widget.plan.isFree;
 
   @override
   void initState() {
@@ -695,18 +696,7 @@ class _OwnerSignupPageState extends State<OwnerSignupPage> {
       return _x(lang, 'اول کد فعال‌سازی را وارد کنید',
           'Enter the activation code first', 'أدخل رمز التفعيل أولاً');
     }
-    if (!_isFree &&
-        _license.text.trim().isEmpty &&
-        widget.plan.autoPay &&
-        _shop.text.trim().isNotEmpty) {
-      return _x(
-          lang,
-          'ابتدا پرداخت کنید یا کد لایسنس را وارد کنید',
-          'Pay first, or enter a license code',
-          'ادفع أولاً أو أدخل رمز الترخيص');
-    }
-    if ((!_isFree && _license.text.trim().isEmpty) ||
-        _shop.text.trim().isEmpty ||
+    if (_shop.text.trim().isEmpty ||
         _phone.text.trim().isEmpty ||
         _user.text.trim().isEmpty ||
         _pass.text.isEmpty) {
@@ -830,46 +820,24 @@ class _OwnerSignupPageState extends State<OwnerSignupPage> {
     }
   }
 
-  // ───────────── پرداخت (basic / pro) ─────────────
-  Future<void> _pay(String method) async {
+  // ───────────── خرید (basic / pro) ─────────────
+  Future<void> _buy() async {
     final st = SettingsScope.read(context);
-    final lang = st.lang;
-    if (_shop.text.trim().isEmpty || _phone.text.trim().isEmpty) {
-      toast(
-          context,
-          _x(
-              lang,
-              'اول نام کسب‌وکار و شماره تلفن را بنویسید',
-              'Enter the business name and phone first',
-              'اكتب اسم النشاط ورقم الهاتف أولاً'));
-      return;
-    }
-    final res = await Navigator.of(context).push<String>(MaterialPageRoute(
-      builder: (_) => PayPage(
+    await Navigator.of(context).push<String>(MaterialPageRoute(
+      builder: (_) => BuyPage(
         settings: st,
         plan: widget.plan,
-        months: _months,
-        method: method,
         shopName: _shop.text.trim(),
         phone: _phone.text.trim(),
       ),
     ));
     if (!mounted) return;
-    if (res != null && res.trim().isNotEmpty) {
-      setState(() {
-        _license.text = res.trim();
-        _paidLicense = true;
-      });
-    }
+    setState(() {
+      if (st.gateIsOwner) _license.text = st.gateLicense;
+    });
   }
 
   Widget _payBox(String lang) {
-    final p = widget.plan;
-    final pt = PayT(lang);
-    final showToman = lang == 'fa' && p.monthly > 0;
-    final usdt = planTotalUsdt(p, _months).round();
-    final toman = planTotal(p, _months).round();
-    final monthWord = _x(lang, 'ماه', 'mo', 'شهر');
     return Glass(
       padding: const EdgeInsets.all(18),
       child: Column(
@@ -882,58 +850,18 @@ class _OwnerSignupPageState extends State<OwnerSignupPage> {
           Text(
               _x(
                   lang,
-                  'با پرداخت، کد لایسنس خودکار در همین فرم پر می‌شود.',
-                  'After payment, the license code is filled in automatically.',
-                  'بعد الدفع يُملأ رمز الترخيص تلقائيًا في هذا النموذج.'),
-              style:
-                  TextStyle(color: muted(context), fontSize: 12.5, height: 1.5)),
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final m in kMonthOptions)
-                ChoiceChip(
-                  label: Text('${fmtNum(m, lang)} $monthWord'),
-                  selected: _months == m,
-                  onSelected: (_) => setState(() => _months = m),
-                ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Text(
-              '${_x(lang, 'مبلغ کل', 'Total', 'الإجمالي')}: '
-              '${fmtNum(usdt, lang)} USDT'
-              '${showToman ? '  •  ${fmtNum(toman, lang)} ${_x(lang, 'تومان', 'Toman', 'تومان')}' : ''}',
-              style: const TextStyle(fontWeight: FontWeight.w700)),
+                  'درخواست خرید را ثبت کنید؛ کد فعال‌سازی با ایمیل برایتان ارسال می‌شود. سپس با «فعال‌سازی با کد» ادامه دهید.',
+                  'Pay with USDT; the activation code appears right after payment. Then continue with “Activate with a code”.',
+                  'ادفع بـ USDT؛ يظهر رمز التفعيل بعد الدفع مباشرة. ثم تابع بـ «التفعيل برمز».'),
+              style: TextStyle(
+                  color: muted(context), fontSize: 12.5, height: 1.5)),
           const SizedBox(height: 14),
           GradientButton(
-            label: pt.t('buy_usdt'),
-            icon: Icons.currency_bitcoin_rounded,
-            onPressed: () => _pay('usdt'),
+            label: _x(lang, 'خرید اشتراک', 'Buy a subscription',
+                'شراء الاشتراك'),
+            icon: Icons.shopping_cart_checkout_rounded,
+            onPressed: _buy,
           ),
-          if (lang == 'fa' && p.cardPay) ...[
-            const SizedBox(height: 10),
-            GradientButton(
-              outlined: true,
-              label: pt.t('buy_card'),
-              icon: Icons.credit_card_rounded,
-              onPressed: () => _pay('card'),
-            ),
-          ],
-          const SizedBox(height: 10),
-          Text(
-              _paidLicense
-                  ? _x(lang, '✓ لایسنس شما دریافت شد و در کادر زیر پر شده است.',
-                      '✓ License received and filled in below.',
-                      '✓ تم استلام الترخيص وتعبئته أدناه.')
-                  : _x(
-                      lang,
-                      'اگر کد لایسنس دارید، آن را در کادر زیر وارد کنید.',
-                      'If you already have a license code, enter it below.',
-                      'إذا كان لديك رمز ترخيص، أدخله في الحقل أدناه.'),
-              style:
-                  TextStyle(color: muted(context), fontSize: 12.5, height: 1.5)),
         ],
       ),
     );
@@ -1044,33 +972,15 @@ class _OwnerSignupPageState extends State<OwnerSignupPage> {
               ],
             ),
           ] else ...[
-            if (!_planNeedsCode) ...[
-              GlassField(
-                controller: _license,
-                label: T6(lang).t('license_key'),
-                icon: Icons.vpn_key_rounded,
-                ltr: true,
-              ),
-              const SizedBox(height: 6),
-              Text(
-                  _x(
-                      lang,
-                      'کد لایسنس باید مخصوص همین پلن باشد',
-                      'The license code must be for this plan',
-                      'يجب أن يكون رمز الترخيص لهذه الباقة'),
-                  style: TextStyle(color: muted(context), fontSize: 12)),
-              const SizedBox(height: 12),
-            ] else ...[
-              Text(
-                  _x(
-                      lang,
-                      'کد فعال‌سازی را از ما بگیر و با دکمه زیر وارد کن. کد روی صفحه نمایش داده نمی‌شود.',
-                      'Get the activation code from us and enter it with the button below. The code is never shown on screen.',
-                      'احصل على رمز التفعيل منا وأدخله بالزر أدناه. لا يظهر الرمز على الشاشة.'),
-                  style: TextStyle(
-                      color: muted(context), fontSize: 12.5, height: 1.5)),
-              const SizedBox(height: 12),
-            ],
+            Text(
+                _x(
+                    lang,
+                    'کد فعال‌سازی را بگیرید و با دکمه زیر وارد کنید. کد روی صفحه نمایش داده نمی‌شود.',
+                    'Get the activation code and enter it with the button below. The code is never shown on screen.',
+                    'احصل على رمز التفعيل وأدخله بالزر أدناه. لا يظهر الرمز على الشاشة.'),
+                style: TextStyle(
+                    color: muted(context), fontSize: 12.5, height: 1.5)),
+            const SizedBox(height: 12),
             GradientButton(
               outlined: true,
               icon: Icons.vpn_key_outlined,
@@ -1079,7 +989,7 @@ class _OwnerSignupPageState extends State<OwnerSignupPage> {
               onPressed: _activate,
             ),
           ],
-          if (_planNeedsCode) ...[
+          if (widget.plan.key == 'special') ...[
             const SizedBox(height: 12),
             GradientButton(
               outlined: true,
