@@ -1,6 +1,7 @@
 import 'package:barber_core/barber_core.dart';
 import '../../app/config.dart';
 import '../../app/settings.dart';
+import 'gate.dart';
 
 num? _num(dynamic v) {
   if (v is num) return v;
@@ -39,6 +40,7 @@ class PayOrder {
     required this.network,
     required this.secondsLeft,
   });
+
   final String payId;
   final String plan;
   final int months;
@@ -71,11 +73,12 @@ class PayResult {
     required this.status,
     required this.licenseKey,
   });
+
   final String payId;
   final String status; // pending | review | paid | rejected
   final String licenseKey;
 
-  /// پرداخت تأیید شده؛ کد فعال‌سازی بعداً با ایمیل می‌رسد
+  /// پرداخت تأیید شده؛ کد فعال‌سازی همان لحظه در licenseKey است
   bool get isPaid => status == 'paid';
 
   factory PayResult.fromJson(Map<String, dynamic> j) => PayResult(
@@ -85,16 +88,29 @@ class PayResult {
       );
 }
 
-/// پرداخت تتر و درخواست خرید با ایمیل. همه‌ی سفارش‌ها روی سرور اصلی ثبت می‌شوند.
+/// پرداخت تتر (روی Worker) و درخواست خرید با ایمیل (روی سرور اصلی).
 class PayApi {
   PayApi(this.st);
   final AppSettings st;
 
   String urlForPlan(String plan) => kDefaultApiUrl;
 
+  String get _payUrl => '${Uri.parse(kGateUrl).origin}/pay';
+
   Future<Map<String, dynamic>> _call(
-      String action, Map<String, dynamic> p) async {
-    final dynamic d = await ApiClient(kDefaultApiUrl)
+    String action,
+    Map<String, dynamic> p, {
+    bool renew = false,
+  }) async {
+    final h = <String, String>{};
+    if (renew) {
+      if (!st.gateIsOwner) {
+        throw ApiException('NOT_OWNER', 'owner code required');
+      }
+      h['x-c'] = st.gateLicense;
+      h['x-d'] = st.deviceId;
+    }
+    final dynamic d = await ApiClient(_payUrl, headers: h)
         .call(action, {...p, 'device_id': st.deviceId});
     return d is Map ? Map<String, dynamic>.from(d) : <String, dynamic>{};
   }
@@ -102,21 +118,26 @@ class PayApi {
   Future<PayOrder> create(
     String plan,
     int months, {
-    String method = 'usdt',
     String? lang,
     String email = '',
     String phone = '',
     String shopName = '',
+    bool renew = false,
   }) async {
-    final j = await _call('pay_create', {
-      'plan': plan,
-      'months': months,
-      'method': 'usdt',
-      'lang': lang ?? st.lang,
-      'email': email,
-      'phone': phone,
-      'shop_name': shopName,
-    });
+    final j = await _call(
+      'pay_create',
+      {
+        'plan': plan,
+        'months': months,
+        'method': 'usdt',
+        'lang': lang ?? st.lang,
+        'email': email,
+        'contact': email,
+        'phone': phone,
+        'shop_name': shopName,
+      },
+      renew: renew,
+    );
     return PayOrder.fromJson(j);
   }
 
@@ -128,7 +149,7 @@ class PayApi {
   Future<PayResult> status(String plan, String payId) async =>
       PayResult.fromJson(await _call('pay_status', {'pay_id': payId}));
 
-  /// درخواست خرید با ایمیل (فارسی)
+  /// درخواست خرید با ایمیل (فارسی) — روی سرور اصلی
   Future<void> mail({
     required String plan,
     required int months,
@@ -137,13 +158,14 @@ class PayApi {
     required String shopName,
     required String lang,
   }) async {
-    await _call('pay_mail', {
+    final dynamic _ = await ApiClient(kDefaultApiUrl).call('pay_mail', {
       'plan': plan,
       'months': months,
       'email': email,
       'phone': phone,
       'shop_name': shopName,
       'lang': lang,
+      'device_id': st.deviceId,
     });
   }
 }
