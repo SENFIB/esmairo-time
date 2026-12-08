@@ -1,5 +1,4 @@
 import 'package:barber_core/barber_core.dart';
-
 import '../../app/registry.dart';
 import '../../app/settings.dart';
 
@@ -26,14 +25,30 @@ class CustomerApi {
   static final Map<String, String> _bidUrl = <String, String>{};
 
   String get deviceId => st.deviceId;
-  String get _base =>
-      (_baseUrl != null && _baseUrl!.trim().isNotEmpty) ? _baseUrl!.trim() : st.apiUrl;
+
+  String get _base => (_baseUrl != null && _baseUrl!.trim().isNotEmpty)
+      ? _baseUrl!.trim()
+      : st.apiUrl;
+
   String get baseUrl => _base;
 
+  /// صدا زدن یک سرور. اگر آدرس همان Worker باشد، مسیر /s (جستجو) یا /c
+  /// (کارهای مشتری) و هدر شناسهٔ کسب‌وکار اضافه می‌شود.
   Future<Map<String, dynamic>> _callAt(String url, String action,
       [Map<String, dynamic>? params]) async {
-    final client = ApiClient(url);
-    final dynamic r = await client.call(action, params ?? <String, dynamic>{});
+    final p = params ?? <String, dynamic>{};
+    ApiClient client;
+    final w = kWorkerBase;
+    if (w.isNotEmpty && url == w) {
+      final sid = '${p['shop_id'] ?? ''}'.trim();
+      final path = action == 'shop_search' ? '/s' : '/c';
+      client = ApiClient('$w$path', headers: <String, String>{
+        if (sid.isNotEmpty) 'x-b': sid,
+      });
+    } else {
+      client = ApiClient(url);
+    }
+    final dynamic r = await client.call(action, p);
     if (r is Map) return Map<String, dynamic>.from(r);
     return <String, dynamic>{};
   }
@@ -61,27 +76,42 @@ class CustomerApi {
     ];
   }
 
+  /// جستجو در همهٔ سرورها و ادغام نتیجه‌ها.
+  /// اگر همهٔ سرورها خطا بدهند، خطای سرور اصلی به کاربر می‌رسد.
   Future<Map<String, dynamic>> shopSearch(String q) async {
     final params = <String, dynamic>{'q': q};
     final urls = await ServerRegistry.forSearch(_base);
-    if (urls.length <= 1) return _callAt(_base, 'shop_search', params);
 
-    final others = <String, Future<Map<String, dynamic>?>>{
+    Object? baseErr;
+    final futures = <String, Future<Map<String, dynamic>?>>{
       for (final u in urls)
-        if (u != _base) u: _safe(u, 'shop_search', params),
+        u: u == _base
+            ? _callAt(u, 'shop_search', params)
+                .timeout(const Duration(seconds: 25))
+                .then<Map<String, dynamic>?>((v) => v)
+                .catchError((Object e) {
+                baseErr = e;
+                return null;
+              })
+            : _safe(u, 'shop_search', params),
     };
-    final r = await _callAt(_base, 'shop_search', params); // خطا به کاربر می‌رسد
-    if (r['shops'] is! List) return r;
-    final merged = _rows(r['shops']);
-    for (final e in others.entries) {
-      final o = await e.value;
-      if (o == null) continue;
-      for (final row in _rows(o['shops'])) {
-        row['_server'] = e.key;
+
+    Map<String, dynamic>? first;
+    final merged = <Map<String, dynamic>>[];
+    for (final e in futures.entries) {
+      final r = await e.value;
+      if (r == null || r['shops'] is! List) continue;
+      first ??= r;
+      for (final row in _rows(r['shops'])) {
+        if (e.key != _base) row['_server'] = e.key;
         merged.add(row);
       }
     }
-    return <String, dynamic>{...r, 'shops': merged};
+    if (first == null) {
+      if (baseErr != null) throw baseErr!;
+      throw ApiException('NETWORK', 'no server answered');
+    }
+    return <String, dynamic>{...first, 'shops': merged};
   }
 
   Future<Map<String, dynamic>> shopDetail(String shopId) =>
@@ -136,22 +166,36 @@ class CustomerApi {
   Future<Map<String, dynamic>> myBookings() async {
     final params = <String, dynamic>{'device_id': deviceId};
     final urls = await ServerRegistry.forBookings(_base);
-    final others = <String, Future<Map<String, dynamic>?>>{
+
+    Object? baseErr;
+    final futures = <String, Future<Map<String, dynamic>?>>{
       for (final u in urls)
-        if (u != _base) u: _safe(u, 'my_bookings', params),
+        u: u == _base
+            ? _callAt(u, 'my_bookings', params)
+                .timeout(const Duration(seconds: 25))
+                .then<Map<String, dynamic>?>((v) => v)
+                .catchError((Object e) {
+                baseErr = e;
+                return null;
+              })
+            : _safe(u, 'my_bookings', params),
     };
-    final r = await _callAt(_base, 'my_bookings', params);
-    if (r['bookings'] is! List) return r;
-    final merged = _rows(r['bookings']);
-    _remember(_base, merged);
-    for (final e in others.entries) {
-      final o = await e.value;
-      if (o == null) continue;
-      final rows = _rows(o['bookings']);
+
+    Map<String, dynamic>? first;
+    final merged = <Map<String, dynamic>>[];
+    for (final e in futures.entries) {
+      final r = await e.value;
+      if (r == null || r['bookings'] is! List) continue;
+      first ??= r;
+      final rows = _rows(r['bookings']);
       _remember(e.key, rows);
       merged.addAll(rows);
     }
-    return <String, dynamic>{...r, 'bookings': merged};
+    if (first == null) {
+      if (baseErr != null) throw baseErr!;
+      throw ApiException('NETWORK', 'no server answered');
+    }
+    return <String, dynamic>{...first, 'bookings': merged};
   }
 
   Future<Map<String, dynamic>> cancel(String groupId) =>
