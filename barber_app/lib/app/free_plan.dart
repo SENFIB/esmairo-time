@@ -17,20 +17,25 @@ const Map<String, List<String>> _tx = {
     'Up to {c} bookings a day for the whole business',
     'حتى {c} حجوزات يوميًا للنشاط التجاري كله'
   ],
+  'f_window': [
+    'مشتری فقط برای امروز و اولین روز کاریِ بعد می‌تواند نوبت بگیرد',
+    'Customers can book only today and the next working day',
+    'يمكن للعملاء الحجز فقط لليوم ولأول يوم عمل بعده'
+  ],
   'f_book': [
     'رزرو آنلاین مشتری',
     'Online customer booking',
     'حجز العملاء عبر الإنترنت'
   ],
   'f_cleanup': [
-    'پاکسازی روزانه نوبت‌های گذشته',
-    'Past bookings cleaned daily',
-    'تنظيف الحجوزات القديمة يوميًا'
+    'نوبت‌های گذشته هر شب پاک می‌شوند',
+    'Past bookings are deleted every night',
+    'تُحذف الحجوزات القديمة كل ليلة'
   ],
   'warn': [
-    'این پلن فقط {d} روز رایگان است. بعد از {d} روز همهٔ اطلاعات کسب‌وکار شما کاملاً پاک می‌شود، مگر اینکه یکی از پلن‌های پولی را بخرید.',
-    'This plan is free for {d} days only. After {d} days all your business data is permanently deleted, unless you buy a paid plan.',
-    'هذه الباقة مجانية لمدة {d} أيام فقط. بعد {d} أيام تُحذف جميع بيانات نشاطك التجاري نهائيًا ما لم تشترِ باقة مدفوعة.'
+    'این پلن فقط {d} روز رایگان است. بعد از {d} روز همهٔ اطلاعات کسب‌وکار شما کاملاً پاک می‌شود. برای نگه‌داشتن اطلاعات، حتماً یکی از پلن‌های پولی را بخرید.',
+    'This plan is free for {d} days only. After {d} days all your business data is permanently deleted. To keep your data, be sure to buy a paid plan.',
+    'هذه الباقة مجانية لمدة {d} أيام فقط. بعد {d} أيام تُحذف جميع بيانات نشاطك التجاري نهائيًا. للاحتفاظ ببياناتك احرص على شراء باقة مدفوعة.'
   ],
   'days_left': [
     'تا پاک‌شدن اطلاعات: {n} روز مانده',
@@ -48,9 +53,19 @@ const Map<String, List<String>> _tx = {
     'اشترِ باقة واحتفظ ببياناتك'
   ],
   'ended': [
-    'هفتهٔ رایگان شما تمام شد. برای نگه‌داشتن اطلاعات، یک پلن بخرید.',
-    'Your free week has ended. Buy a plan to keep your data.',
-    'انتهى أسبوعك المجاني. اشترِ باقة للاحتفاظ ببياناتك.'
+    'دورهٔ {d} روزهٔ رایگان شما تمام شد. برای نگه‌داشتن اطلاعات، یک پلن بخرید.',
+    'Your {d}-day free period has ended. Buy a plan to keep your data.',
+    'انتهت فترتك المجانية ({d} يومًا). اشترِ باقة للاحتفاظ ببياناتك.'
+  ],
+  'day_full': [
+    'ظرفیت نوبت این روز پر شده است.',
+    'This day is fully booked.',
+    'اكتملت حجوزات هذا اليوم.'
+  ],
+  'not_open': [
+    'رزرو برای این روز هنوز باز نیست.',
+    'Booking is not open for this day yet.',
+    'الحجز غير متاح لهذا اليوم بعد.'
   ],
 };
 
@@ -71,6 +86,7 @@ String freeTx(String lang, String key, [Map<String, Object?> args = const {}]) {
 /// جعبهٔ هشدار «اطلاعات پلن رایگان بعد از چند روز پاک می‌شود»
 class FreeWarning extends StatelessWidget {
   const FreeWarning({super.key, required this.lang, this.text});
+
   final String lang;
   final String? text;
 
