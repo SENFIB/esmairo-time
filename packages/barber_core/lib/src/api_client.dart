@@ -6,7 +6,6 @@ class ApiException implements Exception {
   final String code;
   final String message;
   ApiException(this.code, [this.message = '']);
-
   @override
   String toString() => 'ApiException($code): $message';
 }
@@ -20,7 +19,13 @@ class _Hit {
 class ApiClient {
   final String baseUrl;
   final Duration timeout;
-  ApiClient(this.baseUrl, {this.timeout = const Duration(seconds: 40)});
+
+  /// هدرهای اضافه (برای دروازه: x-c کد، x-d دستگاه، x-b شناسهٔ عمومی)
+  final Map<String, String> headers;
+
+  ApiClient(this.baseUrl,
+      {this.timeout = const Duration(seconds: 40),
+      this.headers = const <String, String>{}});
 
   // یک اتصال مشترک: اتصال امن بین درخواست‌ها زنده می‌ماند و سریع‌تر می‌شود
   static final HttpClient _shared = HttpClient()
@@ -55,6 +60,8 @@ class ApiClient {
     'store_get',
   };
 
+  String get _who => '${headers['x-c'] ?? ''}${headers['x-b'] ?? ''}';
+
   /// یک action رو صدا می‌زنه و `data` رو برمی‌گردونه.
   /// در صورت خطا ApiException پرتاب می‌کنه.
   Future<dynamic> call(String action, [Map<String, dynamic>? params]) async {
@@ -65,7 +72,7 @@ class ApiClient {
     final body = jsonEncode(<String, dynamic>{...?params, 'action': action});
 
     if (_cacheable.contains(action)) {
-      final key = '$url|$body';
+      final key = '$url|$_who|$body';
       final hit = _cache[key];
       if (hit != null && DateTime.now().difference(hit.at) < _ttl) {
         return hit.data;
@@ -97,11 +104,34 @@ class ApiClient {
     }
   }
 
-  Future<dynamic> _fetch(String url, String action, String body) async {
-    final retry = _cacheable.contains(action) || _readOnly.contains(action);
-    String text;
+  /// جواب کامل JSON را بدون بازکردن `data` برمی‌گرداند (برای فعال‌سازی دروازه).
+  /// خطای شبکه ApiException پرتاب می‌کند؛ `ok` و `error` را خود صدازننده بررسی کند.
+  Future<Map<String, dynamic>> raw(Map<String, dynamic> params) async {
+    final url = baseUrl.trim();
+    if (url.isEmpty) {
+      throw ApiException('NO_URL', 'server url is empty');
+    }
+    final text = await _getText(url, jsonEncode(params), false);
+    final d = _decode(text);
+    return Map<String, dynamic>.from(d);
+  }
+
+  Map _decode(String text) {
+    dynamic decoded;
     try {
-      text = await _send(url, body, retry);
+      decoded = jsonDecode(text);
+    } catch (_) {
+      throw ApiException('BAD_RESPONSE', 'invalid response');
+    }
+    if (decoded is! Map) {
+      throw ApiException('BAD_RESPONSE', 'invalid response');
+    }
+    return decoded;
+  }
+
+  Future<String> _getText(String url, String body, bool retry) async {
+    try {
+      return await _send(url, body, retry);
     } on ApiException {
       rethrow;
     } on TimeoutException {
@@ -115,15 +145,12 @@ class ApiClient {
     } catch (e) {
       throw ApiException('NETWORK', e.toString());
     }
-    dynamic decoded;
-    try {
-      decoded = jsonDecode(text);
-    } catch (_) {
-      throw ApiException('BAD_RESPONSE', 'invalid response');
-    }
-    if (decoded is! Map) {
-      throw ApiException('BAD_RESPONSE', 'invalid response');
-    }
+  }
+
+  Future<dynamic> _fetch(String url, String action, String body) async {
+    final retry = _cacheable.contains(action) || _readOnly.contains(action);
+    final text = await _getText(url, body, retry);
+    final decoded = _decode(text);
     if (decoded['ok'] == true) {
       return decoded['data'];
     }
@@ -151,6 +178,7 @@ class ApiClient {
     final req = await _shared.postUrl(uri);
     req.followRedirects = false;
     req.headers.set(HttpHeaders.contentTypeHeader, 'text/plain; charset=utf-8');
+    headers.forEach((k, v) => req.headers.set(k, v));
     req.add(utf8.encode(body));
     var res = await req.close();
     // گوگل بعد از POST یک ریدایرکت 302 می‌ده؛ باید با GET دنبالش کنیم.
