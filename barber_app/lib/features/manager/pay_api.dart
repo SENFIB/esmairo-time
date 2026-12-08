@@ -9,9 +9,16 @@ num? _num(dynamic v) {
   return num.tryParse('$v'.trim());
 }
 
+String _pStr(dynamic v) => v == null ? '' : '$v'.trim();
+
+int? _pInt(dynamic v) {
+  final n = _num(v);
+  return n?.toInt();
+}
+
 /// ثانیه‌ی باقی‌مانده تا پایان مهلت سفارش
 int _secondsLeft(Map<String, dynamic> j) {
-  final s = jInt(j['seconds_left']);
+  final s = _pInt(j['seconds_left']);
   if (s != null) return s < 0 ? 0 : s;
   final e = j['expires_at'];
   DateTime? d;
@@ -52,16 +59,16 @@ class PayOrder {
 
   factory PayOrder.fromJson(Map<String, dynamic> j) {
     final amount = _num(j['amount']) ?? 0;
-    var text = jStr(j['amount_text']);
+    var text = _pStr(j['amount_text']);
     if (text.isEmpty && amount > 0) text = amount.toStringAsFixed(3);
     return PayOrder(
-      payId: jStr(j['pay_id']),
-      plan: jStr(j['plan']),
-      months: jInt(j['months']) ?? 1,
+      payId: _pStr(j['pay_id']),
+      plan: _pStr(j['plan']),
+      months: _pInt(j['months']) ?? 1,
       amountValue: amount,
       amountText: text,
-      address: jStr(j['address']),
-      network: jStr(j['network']),
+      address: _pStr(j['address']),
+      network: _pStr(j['network']),
       secondsLeft: _secondsLeft(j),
     );
   }
@@ -82,9 +89,9 @@ class PayResult {
   bool get isPaid => status == 'paid';
 
   factory PayResult.fromJson(Map<String, dynamic> j) => PayResult(
-        payId: jStr(j['pay_id']),
-        status: jStr(j['status']),
-        licenseKey: jStr(j['license_key']),
+        payId: _pStr(j['pay_id']),
+        status: _pStr(j['status']),
+        licenseKey: _pStr(j['license_key']),
       );
 }
 
@@ -158,7 +165,7 @@ class PayApi {
     required String shopName,
     required String lang,
   }) async {
-    final dynamic _ = await ApiClient(kDefaultApiUrl).call('pay_mail', {
+    await ApiClient(kDefaultApiUrl).call('pay_mail', {
       'plan': plan,
       'months': months,
       'email': email,
