@@ -6,6 +6,7 @@ import '../../app/fmt.dart';
 import '../../app/settings.dart';
 import '../../app/strings_s6.dart';
 import '../../app/widgets.dart';
+import 'gate.dart';
 import 'shifts_editor.dart';
 import 'shop_api.dart';
 import 'shop_raw.dart';
@@ -17,6 +18,36 @@ class _NewStaff {
   final String name;
   final String role;
   final bool serves;
+}
+
+/// متن‌های کارت «کد پرسنل»
+String _pt(String lang, String k) {
+  const fa = {
+    'title': 'کد ورود پرسنل',
+    'hint':
+        'این کد را به پرسنل بدهید. پرسنل با همین کد وارد برنامه می‌شوند و بعد با نام کاربری و رمز خودشان وارد می‌شوند. این کد را فقط به پرسنل خودتان بدهید.',
+    'show': 'نمایش کد',
+    'hide': 'پنهان کردن',
+    'copy': 'کپی شد',
+  };
+  const en = {
+    'title': 'Staff access code',
+    'hint':
+        'Give this code to your staff. They enter it in the app, then sign in with their own username and password. Share it only with your own staff.',
+    'show': 'Show code',
+    'hide': 'Hide',
+    'copy': 'Copied',
+  };
+  const ar = {
+    'title': 'رمز دخول الموظفين',
+    'hint':
+        'أعطِ هذا الرمز لموظفيك. يدخلونه في التطبيق ثم يسجلون الدخول باسم المستخدم وكلمة المرور الخاصة بهم. لا تشاركه إلا مع موظفيك.',
+    'show': 'إظهار الرمز',
+    'hide': 'إخفاء',
+    'copy': 'تم النسخ',
+  };
+  final m = lang == 'fa' ? fa : (lang == 'ar' ? ar : en);
+  return m[k] ?? k;
 }
 
 /// اگر «نام» در واقع شناسه‌ی فنی باشد (مثل s_83hd92kd01)
@@ -54,7 +85,6 @@ String _pickOwnerName(Map<String, dynamic> me) {
 class StaffPage extends StatefulWidget {
   const StaffPage(this.ctx, {super.key});
   final ShopCtx ctx;
-
   @override
   State<StaffPage> createState() => _StaffPageState();
 }
@@ -70,6 +100,10 @@ class _StaffPageState extends State<StaffPage> {
   int _max = 0;
   List<Map<String, dynamic>> _staff = [];
   late BizPanel _panel;
+
+  // کد پرسنل
+  String _pub = '';
+  bool _pubBusy = false;
 
   String get _lang => SettingsScope.read(context).lang;
   ShopRaw get _raw => ShopRaw(SettingsScope.read(context));
@@ -172,6 +206,26 @@ class _StaffPageState extends State<StaffPage> {
       if (mounted) setState(() => _busy = false);
     }
     return ok;
+  }
+
+  /// گرفتن کد پرسنل از Worker
+  Future<void> _showPub() async {
+    if (_pubBusy) return;
+    final st = SettingsScope.read(context);
+    setState(() => _pubBusy = true);
+    try {
+      final c = await Gate.pubCode(st.gateCode, st.deviceId);
+      if (!mounted) return;
+      setState(() => _pub = c.toString());
+    } catch (e) {
+      if (!mounted) return;
+      final msg = e is GateException
+          ? gateErrText(_lang, e.code)
+          : T6(_lang).error(e);
+      toast(context, msg);
+    } finally {
+      if (mounted) setState(() => _pubBusy = false);
+    }
   }
 
   Future<void> _edit(Map<String, dynamic> r) async {
@@ -384,6 +438,84 @@ class _StaffPageState extends State<StaffPage> {
           child: Text(text, style: TextStyle(color: c, fontSize: 12.5)),
         ),
       ],
+    );
+  }
+
+  /// کارت «کد ورود پرسنل»؛ فقط برای مدیری که با کد فعال‌سازی وارد شده
+  Widget _pubBox(String lang) {
+    final st = SettingsScope.read(context);
+    if (!_owner || !st.hasGate || !st.gateIsOwner) {
+      return const SizedBox.shrink();
+    }
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: Glass(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const GradientIcon(Icons.key_rounded, size: 44),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Text(_pt(lang, 'title'),
+                      style: const TextStyle(
+                          fontSize: 16, fontWeight: FontWeight.w800)),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(_pt(lang, 'hint'),
+                style: TextStyle(
+                    color: muted(context), fontSize: 13, height: 1.6)),
+            const SizedBox(height: 12),
+            if (_pub.isEmpty)
+              GradientButton(
+                label: _pt(lang, 'show'),
+                icon: Icons.visibility_rounded,
+                compact: true,
+                outlined: true,
+                onPressed: _pubBusy ? null : _showPub,
+              )
+            else
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: lk(context).primary.withOpacity(0.10),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                      color: lk(context).primary.withOpacity(0.35)),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: SelectableText(
+                        _pub,
+                        textDirection: TextDirection.ltr,
+                        style: const TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 1.5),
+                      ),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.copy_rounded),
+                      onPressed: () async {
+                        await Clipboard.setData(ClipboardData(text: _pub));
+                        if (mounted) toast(context, _pt(lang, 'copy'));
+                      },
+                    ),
+                    IconButton(
+                      tooltip: _pt(lang, 'hide'),
+                      icon: const Icon(Icons.visibility_off_rounded),
+                      onPressed: () => setState(() => _pub = ''),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -670,6 +802,7 @@ class _StaffPageState extends State<StaffPage> {
               onPressed: _busy ? null : _add,
             ),
             const SizedBox(height: 14),
+            _pubBox(lang),
             if (_myId.isEmpty)
               Padding(
                 padding: const EdgeInsets.only(bottom: 14),
