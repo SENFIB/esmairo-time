@@ -1,11 +1,11 @@
 import 'package:barber_core/barber_core.dart';
 import 'package:flutter/material.dart';
-
 import '../../app/free_plan.dart';
 import '../../app/settings.dart';
 import '../../app/strings.dart';
 import '../../app/theme.dart';
 import '../../app/widgets.dart';
+import 'gate.dart';
 import 'manager_home.dart';
 import 'plans_page.dart';
 import 'renew_page.dart';
@@ -50,6 +50,19 @@ class _ManagerEntryState extends State<ManagerEntry> {
       });
     } on ApiException catch (e) {
       if (!mounted) return;
+      // کد فعال‌سازی دیگر معتبر نیست (دستگاه دیگری گرفته / غیرفعال شده)
+      if (gateLost(e.code)) {
+        final msg = gateErrText(st.lang, e.code);
+        await st.clearGate();
+        await st.setShopToken(null);
+        if (!mounted) return;
+        setState(() {
+          _session = null;
+          _phase = _Phase.auth;
+        });
+        if (msg != null) toast(context, msg);
+        return;
+      }
       if (e.code == 'UNAUTHORIZED' || e.code == 'DEVICE_MISMATCH') {
         await st.setShopToken(null);
         if (!mounted) return;
@@ -60,7 +73,7 @@ class _ManagerEntryState extends State<ManagerEntry> {
         return;
       }
       setState(() {
-        _errMsg = S(st.lang).error(e);
+        _errMsg = gateErrText(st.lang, e.code) ?? S(st.lang).error(e);
         _phase = _Phase.error;
       });
     }
@@ -198,7 +211,6 @@ class _BlockedView extends StatelessWidget {
     final s = S(lang);
     final deactive = session.subscription.isDeactive;
     final isFree = session.shop.plan == 'free';
-
     String message;
     if (deactive) {
       message = s.t('deactive_msg');
@@ -209,7 +221,6 @@ class _BlockedView extends StatelessWidget {
     } else {
       message = s.t('expired_owner');
     }
-
     return GlassScaffold(
       body: Center(
         child: SingleChildScrollView(
