@@ -11,6 +11,7 @@ import '../../app/strings.dart';
 import '../../app/strings_pay.dart';
 import '../../app/widgets.dart';
 import 'activation_code.dart';
+import 'buy_page.dart';
 import 'pay_page.dart';
 import 'plan_move.dart';
 import 'server_code.dart';
@@ -26,11 +27,10 @@ String _x(String lang, String fa, String en, String ar) =>
     lang == 'fa' ? fa : (lang == 'ar' ? ar : en);
 
 /// تمدید یا فعال‌سازی.
-/// برای basic و pro سه راه دارد: پرداخت USDT، کارت‌به‌کارت (فقط فارسی) و کد لایسنس.
-/// برای پلن ویژه/شخصی: همان دو کادر کد و لینک، به‌اضافه‌ی دکمه‌ی ایمیل (فقط ویژه).
+/// فارسی: درخواست خرید با ایمیل. بقیه‌ی زبان‌ها: تتر (تمدید خودکار).
+/// برای پلن ویژه: دو کادر کد و لینک، به‌اضافه‌ی دکمه‌ی ایمیل.
 /// [plan]: پلنی که کاربر انتخاب کرده (خالی = تمدید پلن فعلی)
 /// [currentPlan]: پلن فعلی کسب‌وکار
-/// [shopName]/[phone]/[username]: اختیاری؛ فقط برای پر شدن ایمیل سفارش.
 /// با موفقیت که تمام شد `true` برمی‌گرداند.
 class RenewPage extends StatefulWidget {
   const RenewPage({
@@ -42,6 +42,7 @@ class RenewPage extends StatefulWidget {
     this.phone = '',
     this.username = '',
   });
+
   final ShopApi api;
   final String plan;
   final String currentPlan;
@@ -126,11 +127,13 @@ class _RenewPageState extends State<RenewPage> {
     } else if (_isMove) {
       url = _target == 'basic' ? kDefaultApiUrl : kProApiUrl;
     }
+
     // بدون انتقال: تمدید ساده روی همین سرور
     if (url == null) {
       await _plainRenew(lic, s);
       return;
     }
+
     if (url != st.apiUrl) {
       final ok = await showDialog<bool>(
         context: context,
@@ -148,6 +151,7 @@ class _RenewPageState extends State<RenewPage> {
       );
       if (ok != true || !mounted) return;
     }
+
     final nav = Navigator.of(context);
     final messenger = ScaffoldMessenger.of(context);
     setState(() => _loading = true);
@@ -173,38 +177,50 @@ class _RenewPageState extends State<RenewPage> {
     }
   }
 
-  // ───────────── پرداخت (basic / pro) ─────────────
-  // PayPage در «حالت ثبت‌نام» لایسنس را به‌صورت String برمی‌گرداند؛
-  // بعد همان مسیر قبلی تمدید/تغییر پلن با آن لایسنس اجرا می‌شود.
-  Future<void> _pay(String method) async {
+  // ───────────── خرید / تمدید (basic / pro) ─────────────
+  Future<void> _buy() async {
     if (_loading) return;
     final plan = _planDef;
     if (plan == null) return;
     final st = SettingsScope.read(context);
-    final lic = await Navigator.of(context).push<String>(MaterialPageRoute(
+    final lang = st.lang;
+    if (lang == 'fa') {
+      // فارسی: درخواست خرید با ایمیل
+      await Navigator.of(context).push<String>(MaterialPageRoute(
+        builder: (_) => BuyPage(
+          settings: st,
+          plan: plan,
+          shopName: widget.shopName,
+          phone: widget.phone,
+          months: _months,
+        ),
+      ));
+      return;
+    }
+    final r = await Navigator.of(context).push<String>(MaterialPageRoute(
       builder: (_) => PayPage(
         settings: st,
         plan: plan,
         months: _months,
-        method: method,
+        renew: true,
         shopName: widget.shopName,
         phone: widget.phone,
       ),
     ));
     if (!mounted) return;
-    if (lic != null && lic.trim().isNotEmpty) {
-      setState(() => _key.text = lic.trim());
-      await _renew();
+    if (r != null && r.isNotEmpty) {
+      toast(context, S(lang).t('renew_ok'));
+      Navigator.of(context).pop(true);
     }
   }
 
   Widget _payBox(String lang) {
     final p = _planDef!;
-    final pt = PayT(lang);
-    final showToman = lang == 'fa' && p.monthly > 0;
-    final usdt = planTotalUsdt(p, _months).round();
-    final toman = planTotal(p, _months).round();
+    final isFa = lang == 'fa';
     final monthWord = _x(lang, 'ماه', 'mo', 'شهر');
+    final total = isFa
+        ? '${fmtNum(planTotal(p, _months).round(), lang)} تومان'
+        : '${fmtNum(planTotalUsdt(p, _months).round(), lang)} USDT';
     return Glass(
       padding: const EdgeInsets.all(18),
       child: Column(
@@ -216,11 +232,13 @@ class _RenewPageState extends State<RenewPage> {
                   const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
           const SizedBox(height: 4),
           Text(
-              _x(
-                  lang,
-                  'بعد از پرداخت، تمدید خودکار انجام می‌شود.',
-                  'After payment, renewal is applied automatically.',
-                  'بعد الدفع يتم التجديد تلقائيًا.'),
+              isFa
+                  ? 'درخواست خرید را ثبت کنید؛ بعد از پرداخت، تمدید برایتان انجام می‌شود.'
+                  : _x(
+                      lang,
+                      '',
+                      'After payment, renewal is applied automatically.',
+                      'بعد الدفع يتم التجديد تلقائيًا.'),
               style: TextStyle(
                   color: muted(context), fontSize: 12.5, height: 1.5)),
           const SizedBox(height: 12),
@@ -239,26 +257,18 @@ class _RenewPageState extends State<RenewPage> {
             ],
           ),
           const SizedBox(height: 12),
-          Text(
-              '${_x(lang, 'مبلغ کل', 'Total', 'الإجمالي')}: '
-              '${fmtNum(usdt, lang)} USDT'
-              '${showToman ? '  •  ${fmtNum(toman, lang)} ${_x(lang, 'تومان', 'Toman', 'تومان')}' : ''}',
+          Text('${_x(lang, 'مبلغ کل', 'Total', 'الإجمالي')}: $total',
               style: const TextStyle(fontWeight: FontWeight.w700)),
           const SizedBox(height: 14),
           GradientButton(
-            label: pt.t('buy_usdt'),
-            icon: Icons.currency_bitcoin_rounded,
-            onPressed: _loading ? null : () => _pay('usdt'),
+            label: isFa
+                ? 'خرید / تمدید اشتراک'
+                : PayT(lang).t('buy_usdt'),
+            icon: isFa
+                ? Icons.shopping_cart_checkout_rounded
+                : Icons.currency_bitcoin_rounded,
+            onPressed: _loading ? null : _buy,
           ),
-          if (lang == 'fa' && p.cardPay) ...[
-            const SizedBox(height: 10),
-            GradientButton(
-              outlined: true,
-              label: pt.t('buy_card'),
-              icon: Icons.credit_card_rounded,
-              onPressed: _loading ? null : () => _pay('card'),
-            ),
-          ],
         ],
       ),
     );
