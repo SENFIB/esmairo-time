@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
-import 'package:shared_preferences/shared_preferences.dart';
+import '../../app/widgets.dart';
 
 /// آدرس Worker (بعداً با دامنه خودت عوض می‌شود)
 const String kGateUrl = 'https://esmairo-time.senfib-1373.workers.dev';
@@ -20,50 +20,26 @@ class GateInfo {
   final String kind; // owner | pub
   final String name;
   final String plan;
+  final String license; // فقط برای مدیر
   const GateInfo({
     required this.code,
     required this.kind,
     required this.name,
     required this.plan,
+    this.license = '',
   });
   bool get isOwner => kind == 'owner';
 }
 
 class Gate {
-  static const _kCode = 'gate_code';
-  static const _kKind = 'gate_kind';
-  static const _kName = 'gate_name';
-  static const _kPlan = 'gate_plan';
-
   /// آدرسی که برنامه به‌جای آدرس Exec صدا می‌زند
   static String get execUrl => '$kGateUrl/x';
 
   static String norm(String s) =>
       s.toUpperCase().replaceAll(RegExp(r'[^A-Z0-9]'), '');
 
-  static Map<String, String> headers(String code, String device) =>
-      {'x-c': code, 'x-d': device};
-
-  static Future<GateInfo?> saved() async {
-    final sp = await SharedPreferences.getInstance();
-    final c = sp.getString(_kCode);
-    if (c == null || c.isEmpty) return null;
-    return GateInfo(
-      code: c,
-      kind: sp.getString(_kKind) ?? 'owner',
-      name: sp.getString(_kName) ?? '',
-      plan: sp.getString(_kPlan) ?? '',
-    );
-  }
-
-  static Future<void> clear() async {
-    final sp = await SharedPreferences.getInstance();
-    for (final k in [_kCode, _kKind, _kName, _kPlan]) {
-      await sp.remove(k);
-    }
-  }
-
-  /// فعال‌سازی با کد. اگر روی دستگاه دیگری فعال باشد OTHER_DEVICE می‌دهد؛
+  /// فعال‌سازی با کد. ذخیره‌سازی با AppSettings.setGate انجام می‌شود.
+  /// اگر روی دستگاه دیگری فعال باشد OTHER_DEVICE می‌دهد؛
   /// با force=true قفل به این دستگاه منتقل می‌شود.
   static Future<GateInfo> activate(String raw, String device,
       {bool force = false}) async {
@@ -74,21 +50,16 @@ class Gate {
       'device': device,
       if (force) 'force': true,
     });
-    final info = GateInfo(
+    return GateInfo(
       code: code,
       kind: '${j['kind'] ?? 'owner'}',
       name: '${j['name'] ?? ''}',
       plan: '${j['plan'] ?? ''}',
+      license: '${j['license'] ?? ''}',
     );
-    final sp = await SharedPreferences.getInstance();
-    await sp.setString(_kCode, info.code);
-    await sp.setString(_kKind, info.kind);
-    await sp.setString(_kName, info.name);
-    await sp.setString(_kPlan, info.plan);
-    return info;
   }
 
-  /// کد پرسنل (فقط مدیر): از Worker گرفته می‌شود
+  /// کد پرسنل (فقط مدیر)
   static Future<String> pubCode(String code, String device) async {
     final j = await _post('/p', {'code': code, 'device': device});
     return '${j['code'] ?? ''}';
@@ -120,6 +91,10 @@ class Gate {
   }
 }
 
+/// خطاهایی که یعنی این کد دیگر روی این دستگاه معتبر نیست
+const Set<String> _kGateLost = {'KICKED', 'BAD_CODE', 'DISABLED'};
+bool gateLost(String code) => _kGateLost.contains(code);
+
 const _gt = <String, Map<String, String>>{
   'title': {
     'fa': 'کد فعال‌سازی',
@@ -127,7 +102,7 @@ const _gt = <String, Map<String, String>>{
     'ar': 'رمز التفعيل',
   },
   'hint': {
-    'fa': 'کدی که از ما گرفته‌ای را بچسبان. کد نمایش داده نمی‌شود.',
+    'fa': 'کدی که از ما گرفته‌ای را بچسبان. کد روی صفحه نمایش داده نمی‌شود.',
     'en': 'Paste the code we gave you. It is never shown on screen.',
     'ar': 'الصق الرمز الذي حصلت عليه. لا يظهر الرمز على الشاشة.',
   },
@@ -144,8 +119,25 @@ const _gt = <String, Map<String, String>>{
     'en': 'This code is disabled. Contact support.',
     'ar': 'هذا الرمز معطل. تواصل مع الدعم.',
   },
+  'KICKED': {
+    'fa':
+        'این کد روی دستگاه دیگری فعال شد و از این دستگاه خارج شدی. برای ادامه دوباره کد را وارد کن.',
+    'en':
+        'This code was activated on another device and you were signed out. Enter the code again to continue.',
+    'ar':
+        'تم تفعيل الرمز على جهاز آخر وتم إخراجك. أدخل الرمز مرة أخرى للمتابعة.',
+  },
+  'NOT_ACTIVE': {
+    'fa':
+        'این کسب‌وکار هنوز روی هیچ دستگاهی فعال نشده. از صاحب کسب‌وکار بخواه برنامه را باز کند.',
+    'en':
+        'This business is not active on any device yet. Ask the owner to open the app.',
+    'ar':
+        'هذا النشاط غير مفعل على أي جهاز بعد. اطلب من المالك فتح التطبيق.',
+  },
   'SWITCH_LIMIT': {
-    'fa': 'در ۲۴ ساعت گذشته بیش از حد مجاز دستگاه عوض شده. بعداً دوباره امتحان کن.',
+    'fa':
+        'در ۲۴ ساعت گذشته بیش از حد مجاز دستگاه عوض شده. بعداً دوباره امتحان کن.',
     'en': 'Too many device switches in 24 hours. Try again later.',
     'ar': 'تم تغيير الجهاز أكثر من المسموح خلال 24 ساعة. حاول لاحقاً.',
   },
@@ -179,6 +171,19 @@ const _gt = <String, Map<String, String>>{
   },
   'cancel': {'fa': 'انصراف', 'en': 'Cancel', 'ar': 'إلغاء'},
 };
+
+/// متن خطای مربوط به کد؛ اگر خطا از این دسته نبود null
+String? gateErrText(String lang, String code) {
+  if (code != 'KICKED' &&
+      code != 'NOT_ACTIVE' &&
+      code != 'DISABLED' &&
+      code != 'BAD_CODE') {
+    return null;
+  }
+  final m = _gt[code];
+  if (m == null) return null;
+  return m[lang] ?? m['en'];
+}
 
 class GateCodePage extends StatefulWidget {
   final String deviceId;
@@ -248,23 +253,20 @@ class _GateCodePageState extends State<GateCodePage> {
         setState(() => _busy = false);
         final yes = await showDialog<bool>(
           context: context,
-          builder: (ctx) => Directionality(
-            textDirection: _rtl ? TextDirection.rtl : TextDirection.ltr,
-            child: AlertDialog(
-              title: Text(_t('warn_t')),
-              content: Text(_t('warn_b')),
-              actions: [
-                TextButton(
-                    onPressed: () => Navigator.pop(ctx, false),
-                    child: Text(_t('cancel'))),
-                FilledButton(
-                    onPressed: () => Navigator.pop(ctx, true),
-                    child: Text(_t('warn_go'))),
-              ],
-            ),
+          builder: (ctx) => AlertDialog(
+            title: Text(_t('warn_t')),
+            content: Text(_t('warn_b')),
+            actions: [
+              TextButton(
+                  onPressed: () => Navigator.pop(ctx, false),
+                  child: Text(_t('cancel'))),
+              FilledButton(
+                  onPressed: () => Navigator.pop(ctx, true),
+                  child: Text(_t('warn_go'))),
+            ],
           ),
         );
-        if (yes == true) await _go(force: true);
+        if (yes == true && mounted) await _go(force: true);
         return;
       }
       setState(() {
@@ -274,63 +276,63 @@ class _GateCodePageState extends State<GateCodePage> {
     }
   }
 
-  bool get _rtl => widget.lang == 'fa' || widget.lang == 'ar';
-
   @override
   Widget build(BuildContext context) {
     final n = Gate.norm(_c.text).length;
-    return Directionality(
-      textDirection: _rtl ? TextDirection.rtl : TextDirection.ltr,
-      child: Scaffold(
-        appBar: AppBar(title: Text(_t('title'))),
-        body: SafeArea(
-          child: ListView(
-            padding: const EdgeInsets.all(20),
-            children: [
-              const SizedBox(height: 12),
-              const Icon(Icons.vpn_key_rounded, size: 56),
-              const SizedBox(height: 16),
-              Text(_t('hint'), textAlign: TextAlign.center),
-              const SizedBox(height: 20),
-              TextField(
-                controller: _c,
-                obscureText: true,
-                enableSuggestions: false,
-                autocorrect: false,
-                textCapitalization: TextCapitalization.characters,
-                textDirection: TextDirection.ltr,
-                inputFormatters: [
-                  FilteringTextInputFormatter.allow(RegExp(r'[A-Za-z0-9\-\s]')),
-                  LengthLimitingTextInputFormatter(30),
-                ],
-                onChanged: _changed,
-                decoration: InputDecoration(
-                  labelText: _t('box'),
-                  border: const OutlineInputBorder(),
-                  counterText: '$n / 20',
-                  errorText: _err,
-                  errorMaxLines: 3,
+    return GlassScaffold(
+      title: _t('title'),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
+        children: [
+          Glass(
+            padding: const EdgeInsets.all(18),
+            child: Column(
+              children: [
+                const Icon(Icons.vpn_key_rounded, size: 52),
+                const SizedBox(height: 14),
+                Text(_t('hint'), textAlign: TextAlign.center),
+                const SizedBox(height: 18),
+                TextField(
+                  controller: _c,
+                  obscureText: true,
+                  enableSuggestions: false,
+                  autocorrect: false,
+                  textCapitalization: TextCapitalization.characters,
+                  textDirection: TextDirection.ltr,
+                  inputFormatters: [
+                    FilteringTextInputFormatter.allow(
+                        RegExp(r'[A-Za-z0-9\-\s]')),
+                    LengthLimitingTextInputFormatter(30),
+                  ],
+                  onChanged: _changed,
+                  decoration: InputDecoration(
+                    labelText: _t('box'),
+                    border: const OutlineInputBorder(),
+                    counterText: '$n / 20',
+                    errorText: _err,
+                    errorMaxLines: 3,
+                  ),
                 ),
-              ),
-              const SizedBox(height: 12),
-              OutlinedButton.icon(
-                onPressed: _busy ? null : _paste,
-                icon: const Icon(Icons.paste_rounded),
-                label: Text(_t('paste')),
-              ),
-              const SizedBox(height: 12),
-              FilledButton(
-                onPressed: (_busy || n != 20) ? null : () => _go(),
-                child: _busy
-                    ? const SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: CircularProgressIndicator(strokeWidth: 2))
-                    : Text(_t('go')),
-              ),
-            ],
+                const SizedBox(height: 12),
+                OutlinedButton.icon(
+                  onPressed: _busy ? null : _paste,
+                  icon: const Icon(Icons.paste_rounded),
+                  label: Text(_t('paste')),
+                ),
+                const SizedBox(height: 12),
+                GradientButton(
+                  label: _t('go'),
+                  icon: Icons.check_circle_outline_rounded,
+                  loading: _busy,
+                  onPressed: () {
+                    if (_busy || n != 20) return;
+                    _go();
+                  },
+                ),
+              ],
+            ),
           ),
-        ),
+        ],
       ),
     );
   }
