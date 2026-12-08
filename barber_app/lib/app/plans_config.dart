@@ -2,6 +2,7 @@
 // هر وقت خواستید قیمت یا تخفیف را عوض کنید فقط همین فایل را ویرایش کنید.
 // قیمت‌های تومانی و تتری فقط نمایشی هستند و قیمت واقعی را سرور حساب می‌کند
 // (باید با Config سرور یکی باشد: price_*_usdt و price_*_toman).
+
 class PlanDef {
   const PlanDef({
     required this.key,
@@ -46,8 +47,8 @@ class PlanDef {
 
 /// مدت پلن رایگان (روز) و سقف نوبت روزانه. فقط نمایشی؛ سرور (Config) تعیین‌کننده است:
 /// free_days و free_max_bookings_per_day
-const int kFreeDays = 7;
-const int kFreeMaxBookingsPerDay = 5;
+const int kFreeDays = 30;
+const int kFreeMaxBookingsPerDay = 10;
 
 const PlanDef _free = PlanDef(
   key: 'free',
@@ -59,6 +60,7 @@ const PlanDef _free = PlanDef(
     'f_staff',
     'f_shift',
     'f_cap',
+    'f_window',
     'f_book',
     'f_cleanup',
   ],
