@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../features/manager/gate.dart';
 import 'config.dart';
 import 'look.dart';
 
@@ -19,6 +20,11 @@ const _kCal = 'calendar_mode';
 const _kHdrClock = 'hdr_clock';
 const _kHdrLang = 'hdr_lang';
 const _kHdrBtns = 'hdr_btns';
+const _kGate = 'gate_code';
+const _kGateKind = 'gate_kind';
+const _kGateName = 'gate_name';
+const _kGatePlan = 'gate_plan';
+const _kGateLic = 'gate_license';
 
 String _newDeviceId() {
   final r = Random.secure();
@@ -74,13 +80,54 @@ class AppSettings extends ChangeNotifier {
   }
 
   String get deviceId => _p.getString(_kDevice) ?? '';
+
   bool get hasCustomApiUrl => (_get(_kApi) ?? '').trim().isNotEmpty;
   String get apiUrl => hasCustomApiUrl ? _get(_kApi)!.trim() : kDefaultApiUrl;
+
   String? get shopToken => _get(_kToken);
   bool get hasShopToken => shopToken != null;
 
-  // ---------- ساعت و تقویم ----------
+  // ---------- کد فعال‌سازی (Worker) ----------
+  String? get gateCode => _get(_kGate);
+  bool get hasGate => gateCode != null;
 
+  /// 'owner' | 'pub'
+  String get gateKind => _get(_kGateKind) ?? 'owner';
+  bool get gateIsOwner => hasGate && gateKind == 'owner';
+  String get gateName => _get(_kGateName) ?? '';
+  String get gatePlan => _get(_kGatePlan) ?? '';
+  String get gateLicense => _get(_kGateLic) ?? '';
+
+  /// آدرسی که درخواست‌های بخش کسب‌وکار به آن می‌رود:
+  /// با کد فعال: Worker ، بدون کد: سرور قبلی
+  String get shopUrl => hasGate ? Gate.execUrl : apiUrl;
+
+  /// هدرهای Worker (بدون کد خالی است)
+  Map<String, String> get shopHeaders => hasGate
+      ? <String, String>{'x-c': gateCode!, 'x-d': deviceId}
+      : const <String, String>{};
+
+  Future<void> setGate(GateInfo i) async {
+    await _p.setString(_kGate, i.code);
+    await _p.setString(_kGateKind, i.kind);
+    await _p.setString(_kGateName, i.name);
+    await _p.setString(_kGatePlan, i.plan);
+    if (i.license.isEmpty) {
+      await _p.remove(_kGateLic);
+    } else {
+      await _p.setString(_kGateLic, i.license);
+    }
+    notifyListeners();
+  }
+
+  Future<void> clearGate() async {
+    for (final k in [_kGate, _kGateKind, _kGateName, _kGatePlan, _kGateLic]) {
+      await _p.remove(k);
+    }
+    notifyListeners();
+  }
+
+  // ---------- ساعت و تقویم ----------
   /// 'shop' = ساعت و تاریخ منطقه‌ی زبان (تهران / مکه / لندن) | 'phone' = ساعت و تاریخ دستگاه
   String get timeMode => _get(_kTime) ?? 'shop';
   bool get usePhoneTime => timeMode == 'phone';
