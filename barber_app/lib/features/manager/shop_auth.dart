@@ -2,7 +2,6 @@ import 'package:barber_core/barber_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
-
 import '../../app/biz_icons.dart';
 import '../../app/biz_panel.dart';
 import '../../app/business_types.dart';
@@ -14,9 +13,8 @@ import '../../app/strings_pay.dart';
 import '../../app/strings_s6.dart';
 import '../../app/util.dart';
 import '../../app/widgets.dart';
-import 'activation_code.dart';
+import 'gate.dart';
 import 'pay_page.dart';
-import 'server_code.dart';
 import 'shifts_editor.dart';
 import 'shop_api.dart';
 
@@ -24,6 +22,12 @@ typedef SessionCallback = Future<void> Function(ManagerSession session);
 
 String _x(String lang, String fa, String en, String ar) =>
     lang == 'fa' ? fa : (lang == 'ar' ? ar : en);
+
+/// متن خطا؛ اگر کد فعال‌سازی دیگر معتبر نبود از دستگاه پاک می‌شود
+Future<String> _gateMsg(AppSettings st, ApiException e, T6 s) async {
+  if (gateLost(e.code)) await st.clearGate();
+  return gateErrText(st.lang, e.code) ?? s.error(e);
+}
 
 // متن‌های «کسب‌وکار» که جای واژه‌های قدیمی آرایشگاه می‌نشینند
 const Map<String, List<String>> _ov = {
@@ -86,7 +90,8 @@ class _ShopAuthPageState extends State<ShopAuthPage> {
   }
 
   Future<void> _login() async {
-    final s = T6(SettingsScope.read(context).lang);
+    final st = SettingsScope.read(context);
+    final s = T6(st.lang);
     if (_user.text.trim().isEmpty || _pass.text.isEmpty) {
       toast(context, s.t('v_required'));
       return;
@@ -100,10 +105,26 @@ class _ShopAuthPageState extends State<ShopAuthPage> {
       final sess = await widget.api.login(_user.text, _pass.text);
       await widget.onSession(sess);
     } on ApiException catch (e) {
-      if (mounted) toast(context, s.error(e));
+      final msg = await _gateMsg(st, e, s);
+      if (mounted) toast(context, msg);
     } finally {
       if (mounted) setState(() => _loading = false);
     }
+  }
+
+  Future<void> _gate() async {
+    final st = SettingsScope.read(context);
+    final lang = st.lang;
+    final info = await Navigator.of(context).push<GateInfo>(MaterialPageRoute(
+      builder: (_) => GateCodePage(deviceId: st.deviceId, lang: lang),
+    ));
+    if (info == null) return;
+    await st.setGate(info);
+    if (!mounted) return;
+    toast(
+        context,
+        _x(lang, 'کد فعال شد. حالا وارد شو.', 'Code activated. Sign in now.',
+            'تم تفعيل الرمز. سجّل الدخول الآن.'));
   }
 
   @override
@@ -197,23 +218,31 @@ class _ShopAuthPageState extends State<ShopAuthPage> {
           const SizedBox(height: 14),
           Center(
             child: TextButton.icon(
-              onPressed: () => Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => const ServerCodePage())),
+              onPressed: _gate,
               icon: Icon(
-                  st.hasCustomApiUrl
+                  st.hasGate
                       ? Icons.check_circle_rounded
                       : Icons.vpn_key_outlined,
                   size: 18),
               label: Text(
                 _x(
                   st.lang,
-                  st.hasCustomApiUrl ? 'کد راه‌اندازی (فعال)' : 'کد راه‌اندازی',
-                  st.hasCustomApiUrl ? 'Setup code (active)' : 'Setup code',
-                  st.hasCustomApiUrl ? 'رمز الإعداد (مفعّل)' : 'رمز الإعداد',
+                  st.hasGate ? 'کد فعال‌سازی (فعال)' : 'کد فعال‌سازی',
+                  st.hasGate ? 'Activation code (active)' : 'Activation code',
+                  st.hasGate ? 'رمز التفعيل (مفعّل)' : 'رمز التفعيل',
                 ),
               ),
             ),
           ),
+          if (st.hasGate)
+            Center(
+              child: TextButton(
+                onPressed: () => st.clearGate(),
+                child: Text(_x(st.lang, 'حذف کد از این دستگاه',
+                    'Remove the code from this device',
+                    'حذف الرمز من هذا الجهاز')),
+              ),
+            ),
         ],
       ),
     );
@@ -412,9 +441,9 @@ List<String> _planFeatures(String lang, PlanDef p) {
         _x(lang, 'فضای اختصاصی برای کسب‌وکار شما و پشتیبان‌گیری',
             'Dedicated space for your business, plus backups',
             'مساحة خاصة لنشاطك ونسخ احتياطي'),
-        _x(lang, 'فعال‌سازی اختصاصی با کد راه‌اندازی',
-            'Dedicated activation with a setup code',
-            'تفعيل خاص برمز الإعداد'),
+        _x(lang, 'فعال‌سازی اختصاصی با کد فعال‌سازی',
+            'Dedicated activation with an activation code',
+            'تفعيل خاص برمز التفعيل'),
       ];
   }
 }
@@ -619,7 +648,6 @@ class OwnerSignupPage extends StatefulWidget {
 
 class _OwnerSignupPageState extends State<OwnerSignupPage> {
   final _license = TextEditingController();
-  final _link = TextEditingController();
   final _shop = TextEditingController();
   final _phone = TextEditingController();
   final _ownerName = TextEditingController();
@@ -647,12 +675,14 @@ class _OwnerSignupPageState extends State<OwnerSignupPage> {
     _shifts = parseShifts('09:00-13:00|16:00-20:00');
     final cap = widget.plan.maxShifts;
     if (_shifts.length > cap) _shifts = _shifts.sublist(0, cap);
+    final st = SettingsScope.read(context);
+    if (!_isFree && st.gateIsOwner) _license.text = st.gateLicense;
   }
 
   @override
   void dispose() {
     for (final c in [
-      _license, _link, _shop, _phone, _ownerName, _address, _city, _user, _pass
+      _license, _shop, _phone, _ownerName, _address, _city, _user, _pass
     ]) {
       c.dispose();
     }
@@ -660,6 +690,11 @@ class _OwnerSignupPageState extends State<OwnerSignupPage> {
   }
 
   String? _validate(T6 s, String lang) {
+    final st = SettingsScope.read(context);
+    if (_planNeedsCode && !st.gateIsOwner) {
+      return _x(lang, 'اول کد فعال‌سازی را وارد کنید',
+          'Enter the activation code first', 'أدخل رمز التفعيل أولاً');
+    }
     if (!_isFree &&
         _license.text.trim().isEmpty &&
         widget.plan.autoPay &&
@@ -689,6 +724,44 @@ class _OwnerSignupPageState extends State<OwnerSignupPage> {
     return null;
   }
 
+  Future<void> _activate() async {
+    final st = SettingsScope.read(context);
+    final lang = st.lang;
+    final info = await Navigator.of(context).push<GateInfo>(MaterialPageRoute(
+      builder: (_) => GateCodePage(deviceId: st.deviceId, lang: lang),
+    ));
+    if (info == null || !mounted) return;
+    if (!info.isOwner) {
+      toast(
+          context,
+          _x(
+              lang,
+              'این کد مخصوص پرسنل است. برای ثبت‌نام کسب‌وکار کد صاحب کسب‌وکار لازم است.',
+              'This code is for staff. Registering a business needs the owner code.',
+              'هذا الرمز للموظفين. تسجيل النشاط يحتاج رمز المالك.'));
+      return;
+    }
+    if (info.plan.isNotEmpty && info.plan != widget.plan.key) {
+      toast(
+          context,
+          _x(
+              lang,
+              'این کد برای پلن «${_planName(lang, info.plan)}» است، نه این پلن.',
+              'This code is for the “${_planName(lang, info.plan)}” plan, not this one.',
+              'هذا الرمز لباقة «${_planName(lang, info.plan)}» وليس لهذه الباقة.'));
+      return;
+    }
+    await st.setGate(info);
+    if (!mounted) return;
+    setState(() => _license.text = info.license);
+  }
+
+  Future<void> _removeGate() async {
+    await SettingsScope.read(context).clearGate();
+    if (!mounted) return;
+    setState(() => _license.clear());
+  }
+
   Future<void> _submit() async {
     final st = SettingsScope.read(context);
     final lang = st.lang;
@@ -698,25 +771,22 @@ class _OwnerSignupPageState extends State<OwnerSignupPage> {
       toast(context, err);
       return;
     }
-    var licenseText = _isFree ? '' : _license.text.trim();
-    String? serverUrl;
-    if (_planNeedsCode) {
-      final needLink = !st.hasCustomApiUrl;
-      final raw = (needLink && _link.text.trim().isNotEmpty)
-          ? '${_license.text.trim()} ${_link.text.trim()}'
-          : _license.text;
-      final p = splitActivation(raw);
-      if (p.license.isEmpty || (p.url == null && !st.hasCustomApiUrl)) {
-        toast(
-            context,
-            _x(lang, 'کد یا لینک فعال‌سازی درست نیست',
-                'The activation code or link is not valid',
-                'رمز التفعيل أو الرابط غير صحيح'));
-        return;
-      }
-      licenseText = p.license;
-      serverUrl = p.url;
+    final gateOn = st.gateIsOwner;
+    if (!_isFree && gateOn && st.gatePlan.isNotEmpty &&
+        st.gatePlan != widget.plan.key) {
+      toast(
+          context,
+          _x(
+              lang,
+              'کد فعال‌سازی این دستگاه برای پلن دیگری است. آن را حذف کن یا پلن درست را انتخاب کن.',
+              'The activation code on this device is for another plan. Remove it or pick the right plan.',
+              'رمز التفعيل على هذا الجهاز لباقة أخرى. احذفه أو اختر الباقة الصحيحة.'));
+      return;
     }
+    // پلن رایگان روی سرور اصلی است؛ کد قبلی نباید مسیر را عوض کند
+    if (_isFree && st.hasGate) await st.clearGate();
+    final licenseText =
+        _isFree ? '' : (gateOn ? st.gateLicense : _license.text.trim());
     final bizType = widget.bizType;
     final gender = BizPanel.of(bizType).beauty ? _gender : '';
     final planKey = widget.plan.key;
@@ -736,7 +806,6 @@ class _OwnerSignupPageState extends State<OwnerSignupPage> {
         plan: planKey,
         shifts: _barber ? shiftsToString(_shifts) : '',
         daysOff: _barber ? _daysOff : null,
-        serverUrl: serverUrl,
         bizType: bizType,
         gender: gender,
       );
@@ -744,7 +813,8 @@ class _OwnerSignupPageState extends State<OwnerSignupPage> {
       Navigator.of(context).popUntil((r) => r.isFirst);
       await onSession(sess);
     } on ApiException catch (e) {
-      if (mounted) toast(context, s.error(e));
+      final msg = await _gateMsg(st, e, s);
+      if (mounted) toast(context, msg);
     } catch (_) {
       if (mounted) {
         toast(
@@ -947,6 +1017,82 @@ class _OwnerSignupPageState extends State<OwnerSignupPage> {
     );
   }
 
+  /// کادر کد فعال‌سازی برای پلن‌های پولی
+  Widget _codeBox(String lang, S6Gate g) {
+    return Glass(
+      padding: const EdgeInsets.all(18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (g.on) ...[
+            Row(
+              children: [
+                const Icon(Icons.check_circle_rounded,
+                    color: Colors.green, size: 22),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    '${_x(lang, 'کد فعال‌سازی فعال است', 'Activation code is active', 'رمز التفعيل مفعّل')}'
+                    '${g.name.isEmpty ? '' : ': ${g.name}'}',
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                ),
+                TextButton(
+                  onPressed: _removeGate,
+                  child: Text(_x(lang, 'حذف', 'Remove', 'حذف')),
+                ),
+              ],
+            ),
+          ] else ...[
+            if (!_planNeedsCode) ...[
+              GlassField(
+                controller: _license,
+                label: T6(lang).t('license_key'),
+                icon: Icons.vpn_key_rounded,
+                ltr: true,
+              ),
+              const SizedBox(height: 6),
+              Text(
+                  _x(
+                      lang,
+                      'کد لایسنس باید مخصوص همین پلن باشد',
+                      'The license code must be for this plan',
+                      'يجب أن يكون رمز الترخيص لهذه الباقة'),
+                  style: TextStyle(color: muted(context), fontSize: 12)),
+              const SizedBox(height: 12),
+            ] else ...[
+              Text(
+                  _x(
+                      lang,
+                      'کد فعال‌سازی را از ما بگیر و با دکمه زیر وارد کن. کد روی صفحه نمایش داده نمی‌شود.',
+                      'Get the activation code from us and enter it with the button below. The code is never shown on screen.',
+                      'احصل على رمز التفعيل منا وأدخله بالزر أدناه. لا يظهر الرمز على الشاشة.'),
+                  style: TextStyle(
+                      color: muted(context), fontSize: 12.5, height: 1.5)),
+              const SizedBox(height: 12),
+            ],
+            GradientButton(
+              outlined: true,
+              icon: Icons.vpn_key_outlined,
+              label: _x(lang, 'فعال‌سازی با کد', 'Activate with a code',
+                  'التفعيل برمز'),
+              onPressed: _activate,
+            ),
+          ],
+          if (_planNeedsCode) ...[
+            const SizedBox(height: 12),
+            GradientButton(
+              outlined: true,
+              icon: Icons.mail_outline_rounded,
+              label: PayT(lang).t('mail_btn'),
+              onPressed: _mailDev,
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final st = SettingsScope.of(context);
@@ -956,7 +1102,7 @@ class _OwnerSignupPageState extends State<OwnerSignupPage> {
     final order = lang == 'en'
         ? <int>[0, 1, 2, 3, 4, 5, 6]
         : <int>[6, 0, 1, 2, 3, 4, 5];
-    final combined = _planNeedsCode && !st.hasCustomApiUrl;
+    final gateOn = st.gateIsOwner;
     return GlassScaffold(
       title: _w(lang, s, 'signup_owner'),
       body: ListView(
@@ -1062,76 +1208,13 @@ class _OwnerSignupPageState extends State<OwnerSignupPage> {
               ],
             ),
           ),
-          if (!_isFree && widget.plan.autoPay) ...[
+          if (!_isFree && widget.plan.autoPay && !gateOn) ...[
             const SizedBox(height: 16),
             _payBox(lang),
           ],
           if (!_isFree) ...[
             const SizedBox(height: 16),
-            Glass(
-              padding: const EdgeInsets.all(18),
-              child: Column(
-                children: [
-                  GlassField(
-                    controller: _license,
-                    label: combined
-                        ? _x(lang, 'کد فعال‌سازی', 'Activation code',
-                            'رمز التفعيل')
-                        : s.t('license_key'),
-                    icon: Icons.vpn_key_rounded,
-                    ltr: true,
-                  ),
-                  if (combined) ...[
-                    const SizedBox(height: 12),
-                    GlassField(
-                      controller: _link,
-                      label: _x(lang, 'لینک فعال‌سازی', 'Activation link',
-                          'رابط التفعيل'),
-                      icon: Icons.link_rounded,
-                      keyboard: TextInputType.url,
-                      ltr: true,
-                    ),
-                    const SizedBox(height: 6),
-                    Align(
-                      alignment: AlignmentDirectional.centerStart,
-                      child: Text(
-                          _x(
-                              lang,
-                              'کد و لینکی را که همراه هم به شما داده‌ایم در این دو کادر بنویسید. لینک با https شروع می‌شود. می‌توانید هر دو را کنار هم در کادر اول هم بنویسید.',
-                              'Enter the code and the link we gave you together in these two boxes. The link starts with https. You can also paste both side by side in the first box.',
-                              'اكتب الرمز والرابط اللذين أعطيناك إياهما في هذين الحقلين. يبدأ الرابط بـ https. يمكنك أيضًا لصق الاثنين معًا في الحقل الأول.'),
-                          style: TextStyle(
-                              color: muted(context),
-                              fontSize: 12,
-                              height: 1.5)),
-                    ),
-                  ],
-                  if (!combined) ...[
-                    const SizedBox(height: 6),
-                    Align(
-                      alignment: AlignmentDirectional.centerStart,
-                      child: Text(
-                          _x(
-                              lang,
-                              'کد لایسنس باید مخصوص همین پلن باشد',
-                              'The license code must be for this plan',
-                              'يجب أن يكون رمز الترخيص لهذه الباقة'),
-                          style:
-                              TextStyle(color: muted(context), fontSize: 12)),
-                    ),
-                  ],
-                  if (_planNeedsCode) ...[
-                    const SizedBox(height: 12),
-                    GradientButton(
-                      outlined: true,
-                      icon: Icons.mail_outline_rounded,
-                      label: PayT(lang).t('mail_btn'),
-                      onPressed: _mailDev,
-                    ),
-                  ],
-                ],
-              ),
-            ),
+            _codeBox(lang, S6Gate(gateOn, st.gateName)),
           ],
           if (panel.beauty) ...[
             const SizedBox(height: 16),
@@ -1257,6 +1340,13 @@ class _OwnerSignupPageState extends State<OwnerSignupPage> {
   }
 }
 
+/// وضعیت کد فعال‌سازی برای نمایش در فرم
+class S6Gate {
+  const S6Gate(this.on, this.name);
+  final bool on;
+  final String name;
+}
+
 class StaffJoinPage extends StatefulWidget {
   const StaffJoinPage({super.key, required this.api, required this.onSession});
   final ShopApi api;
@@ -1282,7 +1372,8 @@ class _StaffJoinPageState extends State<StaffJoinPage> {
   }
 
   Future<void> _submit() async {
-    final s = T6(SettingsScope.read(context).lang);
+    final st = SettingsScope.read(context);
+    final s = T6(st.lang);
     if (_code.text.trim().isEmpty ||
         _user.text.trim().isEmpty ||
         _pass.text.isEmpty) {
@@ -1304,7 +1395,8 @@ class _StaffJoinPageState extends State<StaffJoinPage> {
       Navigator.of(context).popUntil((r) => r.isFirst);
       await widget.onSession(sess);
     } on ApiException catch (e) {
-      if (mounted) toast(context, s.error(e));
+      final msg = await _gateMsg(st, e, s);
+      if (mounted) toast(context, msg);
     } finally {
       if (mounted) setState(() => _loading = false);
     }
