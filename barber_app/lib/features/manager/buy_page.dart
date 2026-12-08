@@ -13,7 +13,8 @@ import 'pay_page.dart';
 
 /// صفحه‌ی خرید پلن.
 /// فارسی (یا پلنی که تتر ندارد): ارسال درخواست خرید با ایمیل.
-/// بقیه‌ی زبان‌ها: تتر.
+/// بقیه‌ی زبان‌ها: تتر (کد فعال‌سازی همان لحظه).
+/// اگر کد فعال‌سازی گرفته شود، با pop برمی‌گردد.
 class BuyPage extends StatefulWidget {
   const BuyPage({
     super.key,
@@ -23,11 +24,13 @@ class BuyPage extends StatefulWidget {
     this.phone = '',
     this.months = 1,
   });
+
   final AppSettings settings;
   final PlanDef plan;
   final String shopName;
   final String phone;
   final int months;
+
   @override
   State<BuyPage> createState() => _BuyPageState();
 }
@@ -118,7 +121,7 @@ class _BuyPageState extends State<BuyPage> {
       toast(context, err);
       return;
     }
-    await Navigator.of(context).push<void>(MaterialPageRoute(
+    final code = await Navigator.of(context).push<String>(MaterialPageRoute(
       builder: (_) => PayPage(
         settings: widget.settings,
         plan: widget.plan,
@@ -129,6 +132,10 @@ class _BuyPageState extends State<BuyPage> {
         email: _email.text.trim(),
       ),
     ));
+    if (!mounted) return;
+    if (code != null && code.isNotEmpty) {
+      Navigator.of(context).pop(code);
+    }
   }
 
   @override
