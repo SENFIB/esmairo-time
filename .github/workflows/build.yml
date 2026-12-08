@@ -89,7 +89,7 @@ jobs:
           s = open(m).read()
           perms = ''.join('    <uses-permission android:name="android.permission.%s"/>\n' % p for p in ['INTERNET', 'POST_NOTIFICATIONS', 'SCHEDULE_EXACT_ALARM', 'RECEIVE_BOOT_COMPLETED', 'VIBRATE'])
           s = re.sub(r'(<manifest[^>]*>)', lambda mo: mo.group(1) + '\n' + perms, s, count=1)
-          s = s.replace('android:label="barber_app"', 'android:label="ESMAIRO"')
+          s = s.replace('android:label="barber_app"', 'android:label="ESMAIRO Time"')
           rec = (
               '        <receiver android:exported="false" android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver" />\n'
               '        <receiver android:exported="false" android:name="com.dexterous.flutterlocalnotifications.ActionBroadcastReceiver" />\n'
@@ -137,11 +137,11 @@ jobs:
           flutter pub add flutter_local_notifications:^17.2.4 timezone:^0.9.4
           flutter pub get
           flutter build apk --release --obfuscate --split-debug-info=build/symbols --build-name=1.0.$PATCH --build-number=$GITHUB_RUN_NUMBER
-          cp build/app/outputs/flutter-apk/app-release.apk build/app/outputs/flutter-apk/ESMAIRO.apk
+          cp build/app/outputs/flutter-apk/app-release.apk build/app/outputs/flutter-apk/ESMAIRO-Time.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: ESMAIRO-android
-          path: barber_app/build/app/outputs/flutter-apk/ESMAIRO.apk
+          name: ESMAIRO-Time-android
+          path: barber_app/build/app/outputs/flutter-apk/ESMAIRO-Time.apk
   windows:
     if: ${{ github.event_name != 'workflow_dispatch' || inputs.target == 'windows' || inputs.target == 'both' }}
     runs-on: windows-2022
@@ -183,8 +183,8 @@ jobs:
           flutter create --org com.barberapp --project-name barber_app --platforms=windows ../_gen
           rm -rf windows
           cp -r ../_gen/windows ./windows
-          sed -i 's/L"barber_app"/L"ESMAIRO"/' windows/runner/main.cpp
-          sed -i -E 's/(FileDescription|ProductName)", "barber_app"/\1", "ESMAIRO"/' windows/runner/Runner.rc
+          sed -i 's/L"barber_app"/L"ESMAIRO Time"/' windows/runner/main.cpp
+          sed -i -E 's/(FileDescription|ProductName)", "barber_app"/\1", "ESMAIRO Time"/' windows/runner/Runner.rc
           grep -n 'ESMAIRO' windows/runner/main.cpp windows/runner/Runner.rc || true
       - name: Build icon (ESMAIRO)
         run: |
@@ -196,8 +196,8 @@ jobs:
           flutter pub add flutter_local_notifications:^17.2.4 timezone:^0.9.4
           flutter pub get
           flutter build windows --release --obfuscate --split-debug-info=build/symbols --build-name=1.0.$PATCH --build-number=$GITHUB_RUN_NUMBER
-          mv build/windows/x64/runner/Release/barber_app.exe build/windows/x64/runner/Release/ESMAIRO.exe
+          mv build/windows/x64/runner/Release/barber_app.exe build/windows/x64/runner/Release/ESMAIRO-Time.exe
       - uses: actions/upload-artifact@v4
         with:
-          name: ESMAIRO-windows
+          name: ESMAIRO-Time-windows
           path: barber_app/build/windows/x64/runner/Release
