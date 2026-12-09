@@ -1,12 +1,10 @@
 name: Build Admin
-
 on:
   workflow_dispatch:
   push:
     paths:
       - 'admin_app/**'
       - '.github/workflows/admin.yml'
-
 jobs:
   android:
     runs-on: ubuntu-latest
@@ -38,9 +36,8 @@ jobs:
         with:
           name: ESMAIRO-Time-Admin-APK
           path: admin_app/build/app/outputs/flutter-apk/app-release.apk
-
   windows:
-    runs-on: windows-latest
+    runs-on: windows-2022
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
