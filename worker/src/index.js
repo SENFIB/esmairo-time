@@ -2,15 +2,20 @@ import { DAY, json, norm, okDevice, body, getRec, putRec, check, forward, newCod
 import { runManager, runCustomer, buildReg, getReg, runSearch } from './routes.js';
 import { PAY_PLANS, issueNew, renewShop, payCreate, payStatus, paySubmit, payIssue } from './pay.js';
 import { tickJob, nightlyJob } from './jobs.js';
-
 const MAX_SWITCH = 3;
 const MAX_DAYS = 36500;
-
 function daysOf(v, def) {
   const n = Math.floor(Number(v) || def);
   return Math.min(MAX_DAYS, Math.max(1, n));
 }
-
+async function codeOf(env, b) {
+  const c = norm(b.code);
+  if (c) return c;
+  const id = String(b.shop_id || b.shop || b.id || '').trim();
+  if (!id) return '';
+  const r = await env.DB.prepare('SELECT license_key FROM Shops WHERE shop_id=?').bind(id).first();
+  return r && r.license_key ? norm(r.license_key) : '';
+}
 async function adminList(env) {
   const owners = [];
   let cursor;
@@ -43,12 +48,10 @@ async function adminList(env) {
     };
   });
 }
-
 export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url), p = url.pathname;
     if (p === '/' && req.method === 'GET') return json({ ok: true, v: 'd1' });
-
     if (p === '/a' && req.method === 'POST') {
       const b = await body(req), code = norm(b.code);
       if (!code || !okDevice(b.device)) return json({ ok: false, error: 'BAD_CODE' });
@@ -68,7 +71,6 @@ export default {
       await putRec(env, code, rec);
       return json({ ok: true, kind: 'owner', name: rec.name || '', plan: rec.plan || '', license: rec.license || '' });
     }
-
     if (p === '/p' && req.method === 'POST') {
       const b = await body(req), code = norm(b.code);
       if (!code || !okDevice(b.device)) return json({ ok: false, error: 'BAD_CODE' });
@@ -76,7 +78,6 @@ export default {
       if (r.e) return json({ ok: false, error: r.e });
       return json({ ok: true, code: r.rec.pub || '' });
     }
-
     if (p === '/x' && req.method === 'POST') {
       const code = norm(req.headers.get('x-c')), device = req.headers.get('x-d') || '';
       if (!code) return json({ ok: false, error: 'BAD_CODE' });
@@ -89,7 +90,6 @@ export default {
       try { new URL(r.rec.exec); } catch (_) { return json({ ok: false, error: 'BAD_CONFIG' }); }
       return forward(r.rec.exec, b, env);
     }
-
     if (p === '/s' && req.method === 'POST') {
       const b = await body(req);
       try {
@@ -97,14 +97,12 @@ export default {
         return json({ ok: true, data: runSearch(await getReg(env), b) });
       } catch (e) { return json(errOut(e)); }
     }
-
     if (p === '/c' && req.method === 'POST') {
       let b;
       try { b = JSON.parse(await req.text()); } catch (_) { return json({ ok: false, error: 'BAD_REQUEST' }); }
       if (!b || typeof b !== 'object') return json({ ok: false, error: 'BAD_REQUEST' });
       return json(await runCustomer(env, b, String(req.headers.get('x-b') || '')));
     }
-
     if (p === '/pay' && req.method === 'POST') {
       const b = await body(req);
       try {
@@ -117,7 +115,6 @@ export default {
         return json({ ok: true, data: data });
       } catch (e) { return json(errOut(e)); }
     }
-
     if (p.startsWith('/admin/')) {
       if (!env.ADMIN_KEY || req.headers.get('x-admin') !== env.ADMIN_KEY) return json({ ok: false, error: 'FORBIDDEN' }, 403);
       const b = await body(req);
@@ -129,16 +126,14 @@ export default {
           ctx.waitUntil(buildReg(env).catch(() => {}));
           return json({ ok: true, code: r.owner, pub: r.pub, shop_id: r.shopId });
         }
-
         if (p === '/admin/extend' || p === '/admin/unlimited') {
-          const code = norm(b.code), rec = code && (await getRec(env, code, true));
+          const code = await codeOf(env, b), rec = code && (await getRec(env, code, true));
           if (!rec || !rec.shop) return json({ ok: false, error: 'BAD_CODE' });
           const days = p === '/admin/unlimited' ? MAX_DAYS : daysOf(b.days, 30);
           await renewShop(env, rec.shop, String(b.plan || rec.plan), days, code);
           ctx.waitUntil(buildReg(env).catch(() => {}));
           return json({ ok: true });
         }
-
         if (p === '/admin/add') {
           if (!b.exec) return json({ ok: false, error: 'EXEC_REQUIRED' });
           const owner = newCode(), pub = newCode(), now = Date.now();
@@ -146,21 +141,17 @@ export default {
           await putRec(env, owner, { kind: 'owner', exec: b.exec, license: b.license || '', name: b.name || '', plan: b.plan || '', pub: pub, note: b.note || '', device: '', sw: [], created: now });
           return json({ ok: true, code: owner, pub: pub });
         }
-
         if (p === '/admin/list') return json({ ok: true, items: await adminList(env) });
-
         if (p === '/admin/get') {
-          const code = norm(b.code), rec = code && (await getRec(env, code, true));
+          const code = await codeOf(env, b), rec = code && (await getRec(env, code, true));
           if (!rec) return json({ ok: false, error: 'BAD_CODE' });
           let shop = null;
           if (rec.shop) shop = await env.DB.prepare('SELECT shop_id,name,plan,status,expires_at,created_at FROM Shops WHERE shop_id=?').bind(rec.shop).first();
-          return json({ ok: true, rec: rec, shop: shop });
+          return json({ ok: true, code: code, pub: rec.pub || '', rec: rec, shop: shop });
         }
-
         if (p === '/admin/refresh') { const d = await buildReg(env); return json({ ok: true, shops: d.cards.length }); }
-
         if (p === '/admin/set') {
-          const code = norm(b.code), rec = code && (await getRec(env, code, true));
+          const code = await codeOf(env, b), rec = code && (await getRec(env, code, true));
           if (!rec || rec.kind !== 'owner') return json({ ok: false, error: 'BAD_CODE' });
           const planOk = (x) => PAY_PLANS.indexOf(x) !== -1 || x === 'personal';
           if (rec.shop && typeof b.plan === 'string' && !planOk(b.plan)) return json({ ok: false, error: 'BAD_PLAN' });
@@ -179,9 +170,8 @@ export default {
           }
           return json({ ok: true });
         }
-
         if (p === '/admin/delete') {
-          const code = norm(b.code), rec = code && (await getRec(env, code, true));
+          const code = await codeOf(env, b), rec = code && (await getRec(env, code, true));
           if (!rec || rec.kind !== 'owner') return json({ ok: false, error: 'BAD_CODE' });
           if (rec.shop) {
             const id = rec.shop, db = env.DB, stm = [];
@@ -200,12 +190,10 @@ export default {
           ctx.waitUntil(buildReg(env).catch(() => {}));
           return json({ ok: true });
         }
-
         if (p === '/admin/pay_list') {
           const r = await env.DB.prepare("SELECT pay_id,plan,months,amount,status,txid,shop_name,phone,error,created_at FROM Payments WHERE kind='order' AND status IN ('review','pending','paid') ORDER BY created_at DESC LIMIT 50").all();
           return json({ ok: true, items: r.results });
         }
-
         if (p === '/admin/pay_approve') {
           const o = await env.DB.prepare("SELECT * FROM Payments WHERE pay_id=? AND kind='order'").bind(String(b.pay_id || '')).first();
           if (!o) return json({ ok: false, error: 'PAY_NOT_FOUND' });
@@ -214,17 +202,14 @@ export default {
           const r = o.license_key ? o : await payIssue(env, Object.assign({}, o, { status: 'paid' }));
           return json({ ok: true, code: r.license_key });
         }
-
         if (p === '/admin/pay_reject') {
           await env.DB.prepare("UPDATE Payments SET status='rejected' WHERE pay_id=? AND status!='paid'").bind(String(b.pay_id || '')).run();
           return json({ ok: true });
         }
       } catch (e) { return json(errOut(e)); }
     }
-
     return json({ ok: false, error: 'NOT_FOUND' }, 404);
   },
-
   async scheduled(event, env, ctx) {
     if (String(event.cron || '').startsWith('*/10')) ctx.waitUntil(tickJob(env));
     else ctx.waitUntil(nightlyJob(env));
