@@ -1,0 +1,13 @@
+{
+  "name": "esmairo-time",
+  "main": "src/index.js",
+  "compatibility_date": "2025-01-01",
+  "kv_namespaces": [
+    { "binding": "CODES", "id": "b0ee3533ca184fc89ccb12af37104ccc" }
+  ],
+  "d1_databases": [
+    { "binding": "DB", "database_name": "esmairotime-db", "database_id": "e9d95e94-f992-433e-90cf-874d0c10fc1f" }
+  ],
+  "triggers": { "crons": ["*/10 * * * *", "30 23 * * *"] },
+  "observability": { "enabled": true }
+}
