@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 // ───────────────────────── تنظیمات و ظاهر ─────────────────────────
+
 class Srv {
   Srv(this.name, this.url, this.key);
   String name;
@@ -212,6 +213,7 @@ ThemeData buildTheme() {
 }
 
 // ───────────────────────── ارتباط با سرور ─────────────────────────
+
 class AdminErr implements Exception {
   AdminErr(this.msg);
   final String msg;
@@ -363,7 +365,23 @@ String enDigits(String s) {
   return b.toString();
 }
 
+String dateText(dynamic v) {
+  if (v == null || '$v'.isEmpty) return '';
+  DateTime? d;
+  int? n = v is num ? v.toInt() : int.tryParse('$v');
+  if (n != null) {
+    if (n < 100000000000) n *= 1000;
+    d = DateTime.fromMillisecondsSinceEpoch(n);
+  } else {
+    d = DateTime.tryParse('$v');
+  }
+  if (d == null) return '$v';
+  String t(int x) => x.toString().padLeft(2, '0');
+  return '${d.year}-${t(d.month)}-${t(d.day)}  ${t(d.hour)}:${t(d.minute)}';
+}
+
 // ───────────────────────── ابزارهای رابط ─────────────────────────
+
 void toast(BuildContext context, String msg) {
   ScaffoldMessenger.maybeOf(context)
       ?.showSnackBar(SnackBar(content: Text(msg)));
@@ -638,6 +656,7 @@ Future<Color?> pickColor(BuildContext context, Color cur) async {
 }
 
 // ───────────────────────── برنامه ─────────────────────────
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await P.load();
@@ -677,6 +696,8 @@ class HomePage extends StatefulWidget {
 class _HomePageState extends State<HomePage> {
   int _tab = 0;
   int _tok = 0;
+  final ValueNotifier<Map<String, String>?> _prefill =
+      ValueNotifier<Map<String, String>?>(null);
 
   void _rebuild() {
     if (mounted) setState(() {});
@@ -691,6 +712,7 @@ class _HomePageState extends State<HomePage> {
   @override
   void dispose() {
     P.removeListener(_rebuild);
+    _prefill.dispose();
     super.dispose();
   }
 
@@ -745,13 +767,29 @@ class _HomePageState extends State<HomePage> {
                 LicensesPage(
                   active: _tab == 0,
                   token: _tok,
-                  onSettings: () => setState(() => _tab = 2),
+                  onSettings: () => setState(() => _tab = 4),
                 ),
                 CreatePage(
+                  prefill: _prefill,
                   onCreated: () => setState(() {
                     _tab = 0;
                     _tok++;
                   }),
+                ),
+                PlansPage(
+                  active: _tab == 2,
+                  token: _tok,
+                  onSettings: () => setState(() => _tab = 4),
+                ),
+                RequestsPage(
+                  active: _tab == 3,
+                  token: _tok,
+                  onSettings: () => setState(() => _tab = 4),
+                  onCreate: (m) {
+                    _prefill.value = m;
+                    setState(() => _tab = 1);
+                  },
+                  onIssued: () => setState(() => _tok++),
                 ),
                 SettingsPage(),
               ],
@@ -774,7 +812,11 @@ class _HomePageState extends State<HomePage> {
           NavigationDestination(
               icon: Icon(Icons.vpn_key_rounded), label: 'لایسنس‌ها'),
           NavigationDestination(
-              icon: Icon(Icons.add_circle_outline_rounded), label: 'ساخت لایسنس'),
+              icon: Icon(Icons.add_circle_outline_rounded), label: 'ساخت'),
+          NavigationDestination(
+              icon: Icon(Icons.workspace_premium_rounded), label: 'پلن‌ها'),
+          NavigationDestination(
+              icon: Icon(Icons.inbox_rounded), label: 'درخواست‌ها'),
           NavigationDestination(
               icon: Icon(Icons.tune_rounded), label: 'تنظیمات'),
         ],
@@ -784,6 +826,7 @@ class _HomePageState extends State<HomePage> {
 }
 
 // ───────────────────────── لیست لایسنس‌ها ─────────────────────────
+
 class LicensesPage extends StatefulWidget {
   const LicensesPage({
     super.key,
@@ -1093,9 +1136,11 @@ class _LicensesPageState extends State<LicensesPage> {
 }
 
 // ───────────────────────── ساخت لایسنس ─────────────────────────
+
 class CreatePage extends StatefulWidget {
-  const CreatePage({super.key, required this.onCreated});
+  const CreatePage({super.key, required this.onCreated, required this.prefill});
   final VoidCallback onCreated;
+  final ValueNotifier<Map<String, String>?> prefill;
   @override
   State<CreatePage> createState() => _CreatePageState();
 }
@@ -1109,7 +1154,28 @@ class _CreatePageState extends State<CreatePage> {
   bool _busy = false;
 
   @override
+  void initState() {
+    super.initState();
+    widget.prefill.addListener(_applyPrefill);
+  }
+
+  void _applyPrefill() {
+    final m = widget.prefill.value;
+    if (m == null) return;
+    setState(() {
+      final p = m['plan'] ?? 'pro';
+      _plan = (p == 'basic' || p == 'pro') ? p : 'pro';
+      _days.text = m['days'] ?? '30';
+      _name.text = m['name'] ?? '';
+      _phone.text = m['phone'] ?? '';
+      _note.text = m['note'] ?? '';
+    });
+    widget.prefill.value = null;
+  }
+
+  @override
   void dispose() {
+    widget.prefill.removeListener(_applyPrefill);
     _days.dispose();
     _name.dispose();
     _phone.dispose();
@@ -1163,8 +1229,6 @@ class _CreatePageState extends State<CreatePage> {
                 items: const [
                   DropdownMenuItem(value: 'basic', child: Text('پایه (basic)')),
                   DropdownMenuItem(value: 'pro', child: Text('حرفه‌ای (pro)')),
-                  DropdownMenuItem(
-                      value: 'special', child: Text('ویژه (special)')),
                 ],
                 onChanged: (v) => setState(() => _plan = v ?? 'pro'),
               ),
@@ -1231,7 +1295,673 @@ class _CreatePageState extends State<CreatePage> {
   }
 }
 
+// ───────────────────────── پلن‌ها ─────────────────────────
+
+class PlansPage extends StatefulWidget {
+  const PlansPage({
+    super.key,
+    required this.active,
+    required this.token,
+    required this.onSettings,
+  });
+  final bool active;
+  final int token;
+  final VoidCallback onSettings;
+  @override
+  State<PlansPage> createState() => _PlansPageState();
+}
+
+class _PlansPageState extends State<PlansPage> {
+  bool _loading = false;
+  bool _noKey = false;
+  String? _err;
+  int _gen = 0;
+  Map<String, dynamic> _basic = {};
+  Map<String, dynamic> _pro = {};
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (widget.active) _load();
+    });
+  }
+
+  @override
+  void didUpdateWidget(PlansPage old) {
+    super.didUpdateWidget(old);
+    if (widget.active && (!old.active || old.token != widget.token)) _load();
+  }
+
+  Map<String, dynamic> _mapOf(dynamic v) =>
+      v is Map ? Map<String, dynamic>.from(v) : <String, dynamic>{};
+
+  Future<void> _load() async {
+    final s = P.cur;
+    if (s == null || s.key.trim().isEmpty) {
+      setState(() {
+        _noKey = true;
+        _err = null;
+        _loading = false;
+      });
+      return;
+    }
+    setState(() {
+      _noKey = false;
+      _loading = true;
+      _err = null;
+    });
+    try {
+      final d = await adminCall('plans_get', {});
+      Map plans = {};
+      if (d is Map) {
+        plans = d['plans'] is Map ? d['plans'] as Map : d;
+      }
+      if (!mounted) return;
+      setState(() {
+        _basic = _mapOf(plans['basic']);
+        _pro = _mapOf(plans['pro']);
+        _gen++;
+        _loading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _err = errText(e);
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_noKey) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text('اول باید کلید ادمین را وارد کنی.',
+                  textAlign: TextAlign.center),
+              const SizedBox(height: 14),
+              FilledButton(
+                  onPressed: widget.onSettings,
+                  child: const Text('رفتن به تنظیمات')),
+            ],
+          ),
+        ),
+      );
+    }
+    if (_loading && _basic.isEmpty && _pro.isEmpty) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    if (_err != null) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(_err!, textAlign: TextAlign.center),
+              const SizedBox(height: 14),
+              FilledButton(onPressed: _load, child: const Text('تلاش دوباره')),
+            ],
+          ),
+        ),
+      );
+    }
+    return RefreshIndicator(
+      onRefresh: _load,
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+        children: [
+          Text(
+            'هر تغییری که اینجا ذخیره کنی، ظرفیت‌ها روی سرور همان لحظه اعمال می‌شود و نام و قیمت در برنامه‌ی اصلی حداکثر تا ۲ دقیقه عوض می‌شود.',
+            style: TextStyle(color: mutedColor(), fontSize: 12.5),
+          ),
+          const SizedBox(height: 12),
+          PlanCard(
+              key: ValueKey('basic$_gen'),
+              plan: 'basic',
+              title: 'پلن پایه (basic)',
+              data: _basic),
+          PlanCard(
+              key: ValueKey('pro$_gen'),
+              plan: 'pro',
+              title: 'پلن حرفه‌ای (pro)',
+              data: _pro),
+        ],
+      ),
+    );
+  }
+}
+
+class PlanCard extends StatefulWidget {
+  const PlanCard(
+      {super.key, required this.plan, required this.title, required this.data});
+  final String plan;
+  final String title;
+  final Map<String, dynamic> data;
+  @override
+  State<PlanCard> createState() => _PlanCardState();
+}
+
+class _PlanCardState extends State<PlanCard> {
+  late final TextEditingController _staff;
+  late final TextEditingController _shifts;
+  late final TextEditingController _usdt;
+  late final TextEditingController _irt;
+  late final TextEditingController _nFa;
+  late final TextEditingController _nEn;
+  late final TextEditingController _nAr;
+  bool _busy = false;
+
+  String _v(List<String> keys) => _s(widget.data, keys);
+
+  @override
+  void initState() {
+    super.initState();
+    _staff = TextEditingController(text: _v(['staff', 'max_staff']));
+    _shifts = TextEditingController(text: _v(['shifts', 'max_shifts']));
+    _usdt = TextEditingController(text: _v(['usdt', 'price_usdt']));
+    _irt = TextEditingController(text: _v(['irt', 'price_irt']));
+    _nFa = TextEditingController(text: _v(['name_fa']));
+    _nEn = TextEditingController(text: _v(['name_en']));
+    _nAr = TextEditingController(text: _v(['name_ar']));
+  }
+
+  @override
+  void dispose() {
+    _staff.dispose();
+    _shifts.dispose();
+    _usdt.dispose();
+    _irt.dispose();
+    _nFa.dispose();
+    _nEn.dispose();
+    _nAr.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final staff = int.tryParse(enDigits(_staff.text.trim()));
+    final shifts = int.tryParse(enDigits(_shifts.text.trim()));
+    final usdt =
+        double.tryParse(enDigits(_usdt.text.trim()).replaceAll(',', '.'));
+    final irt = int.tryParse(
+        enDigits(_irt.text.trim()).replaceAll(',', '').replaceAll('٬', ''));
+    if (staff == null || staff < 1 || staff > 30) {
+      toast(context, 'ظرفیت پرسنل باید بین ۱ تا ۳۰ باشد');
+      return;
+    }
+    if (shifts == null || shifts < 1 || shifts > 5) {
+      toast(context, 'تعداد شیفت باید بین ۱ تا ۵ باشد');
+      return;
+    }
+    if (usdt == null || usdt < 0) {
+      toast(context, 'قیمت دلاری را درست وارد کن (مثل 1.49)');
+      return;
+    }
+    if (irt == null || irt < 0) {
+      toast(context, 'قیمت تومانی را درست وارد کن');
+      return;
+    }
+    setState(() => _busy = true);
+    try {
+      await adminCall('plans_set', {
+        'plan': widget.plan,
+        'staff': staff,
+        'shifts': shifts,
+        'usdt': usdt,
+        'irt': irt,
+        'name_fa': _nFa.text.trim(),
+        'name_en': _nEn.text.trim(),
+        'name_ar': _nAr.text.trim(),
+      });
+      if (mounted) toast(context, 'ذخیره شد');
+    } catch (e) {
+      if (mounted) toast(context, errText(e));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Widget _num(TextEditingController c, String label, {bool dec = false}) {
+    return TextField(
+      controller: c,
+      keyboardType: TextInputType.numberWithOptions(decimal: dec),
+      textDirection: TextDirection.ltr,
+      decoration: InputDecoration(labelText: label, isDense: true),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return box(
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(widget.title,
+              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(child: _num(_staff, 'ظرفیت پرسنل')),
+              const SizedBox(width: 10),
+              Expanded(child: _num(_shifts, 'تعداد شیفت')),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(child: _num(_irt, 'قیمت ماهانه (تومان)')),
+              const SizedBox(width: 10),
+              Expanded(child: _num(_usdt, 'قیمت ماهانه (USDT)', dec: true)),
+            ],
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            controller: _nFa,
+            decoration: const InputDecoration(
+                labelText: 'نام فارسی', isDense: true),
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            controller: _nEn,
+            textDirection: TextDirection.ltr,
+            decoration: const InputDecoration(
+                labelText: 'نام انگلیسی', isDense: true),
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            controller: _nAr,
+            decoration: const InputDecoration(
+                labelText: 'نام عربی', isDense: true),
+          ),
+          const SizedBox(height: 14),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton.icon(
+              onPressed: _busy ? null : _save,
+              icon: _busy
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Icon(Icons.save_rounded),
+              label: const Text('ذخیره'),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ───────────────────────── درخواست‌ها ─────────────────────────
+
+class RequestsPage extends StatefulWidget {
+  const RequestsPage({
+    super.key,
+    required this.active,
+    required this.token,
+    required this.onSettings,
+    required this.onCreate,
+    required this.onIssued,
+  });
+  final bool active;
+  final int token;
+  final VoidCallback onSettings;
+  final void Function(Map<String, String>) onCreate;
+  final VoidCallback onIssued;
+  @override
+  State<RequestsPage> createState() => _RequestsPageState();
+}
+
+class _RequestsPageState extends State<RequestsPage> {
+  bool _loading = false;
+  bool _noKey = false;
+  String? _errMail;
+  String? _errPay;
+  List<Map<String, dynamic>> _mail = [];
+  List<Map<String, dynamic>> _pay = [];
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (widget.active) _load();
+    });
+  }
+
+  @override
+  void didUpdateWidget(RequestsPage old) {
+    super.didUpdateWidget(old);
+    if (widget.active && (!old.active || old.token != widget.token)) _load();
+  }
+
+  Future<void> _load() async {
+    final s = P.cur;
+    if (s == null || s.key.trim().isEmpty) {
+      setState(() {
+        _noKey = true;
+        _loading = false;
+      });
+      return;
+    }
+    setState(() {
+      _noKey = false;
+      _loading = true;
+      _errMail = null;
+      _errPay = null;
+    });
+    List<Map<String, dynamic>> mail = [];
+    List<Map<String, dynamic>> pay = [];
+    String? em;
+    String? ep;
+    try {
+      mail = extractRows(await adminCall('mail_list', {}));
+    } catch (e) {
+      em = errText(e);
+    }
+    try {
+      pay = extractRows(await adminCall('pay_list', {}));
+    } catch (e) {
+      ep = errText(e);
+    }
+    if (!mounted) return;
+    setState(() {
+      _mail = mail;
+      _pay = pay;
+      _errMail = em;
+      _errPay = ep;
+      _loading = false;
+    });
+  }
+
+  String _planFa(String p) =>
+      p == 'basic' ? 'پایه' : (p == 'pro' ? 'حرفه‌ای' : p);
+
+  String _statusFa(String s) {
+    switch (s) {
+      case 'pending':
+        return 'منتظر پرداخت';
+      case 'review':
+        return 'نیاز به بررسی';
+      case 'paid':
+        return 'پرداخت‌شده';
+    }
+    return s;
+  }
+
+  Future<void> _mailActions(Map<String, dynamic> m) async {
+    final email = _s(m, ['contact']);
+    final phone = _s(m, ['phone']);
+    final plan = _s(m, ['plan']);
+    final months = int.tryParse(_s(m, ['months'])) ?? 1;
+    final shop = _s(m, ['shop_name']);
+    final act = await showModalBottomSheet<String>(
+      context: context,
+      builder: (c) => SafeArea(
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                leading: const Icon(Icons.vpn_key_rounded),
+                title: const Text('ساخت لایسنس برای این درخواست'),
+                onTap: () => Navigator.pop(c, 'create'),
+              ),
+              ListTile(
+                leading: const Icon(Icons.email_outlined),
+                title: const Text('کپی ایمیل خریدار'),
+                onTap: () => Navigator.pop(c, 'email'),
+              ),
+              if (phone.isNotEmpty)
+                ListTile(
+                  leading: const Icon(Icons.phone_rounded),
+                  title: const Text('کپی تلفن'),
+                  onTap: () => Navigator.pop(c, 'phone'),
+                ),
+              ListTile(
+                leading: const Icon(Icons.info_outline_rounded),
+                title: const Text('جزئیات'),
+                onTap: () => Navigator.pop(c, 'info'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (act == null || !mounted) return;
+    switch (act) {
+      case 'create':
+        widget.onCreate({
+          'plan': plan,
+          'days': '${months == 12 ? 365 : months * 30}',
+          'name': shop,
+          'phone': phone,
+          'note': email,
+        });
+        break;
+      case 'email':
+        await copy(context, email);
+        break;
+      case 'phone':
+        await copy(context, phone);
+        break;
+      case 'info':
+        await showResult(context, 'جزئیات درخواست', m);
+        break;
+    }
+  }
+
+  Future<void> _payActions(Map<String, dynamic> m) async {
+    final id = _s(m, ['pay_id']);
+    final act = await showModalBottomSheet<String>(
+      context: context,
+      builder: (c) => SafeArea(
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                leading: const Icon(Icons.info_outline_rounded),
+                title: const Text('جزئیات'),
+                onTap: () => Navigator.pop(c, 'info'),
+              ),
+              ListTile(
+                leading: const Icon(Icons.check_circle_outline_rounded),
+                title: const Text('تأیید دستی و صدور کد'),
+                onTap: () => Navigator.pop(c, 'approve'),
+              ),
+              ListTile(
+                leading: const Icon(Icons.cancel_outlined, color: Colors.red),
+                title:
+                    const Text('رد سفارش', style: TextStyle(color: Colors.red)),
+                onTap: () => Navigator.pop(c, 'reject'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (act == null || !mounted) return;
+    try {
+      if (act == 'info') {
+        await showResult(context, 'جزئیات سفارش', m);
+      } else if (act == 'approve') {
+        if (!await confirm(context,
+            'مطمئنی پرداخت این سفارش را تأیید کنی و کد صادر شود؟',
+            ok: 'تأیید')) {
+          return;
+        }
+        final d = await adminCall('pay_approve', {'pay_id': id});
+        if (!mounted) return;
+        await showResult(context, 'کد صادر شد', d);
+        widget.onIssued();
+        _load();
+      } else if (act == 'reject') {
+        if (!await confirm(context, 'این سفارش رد شود؟', ok: 'رد کن')) return;
+        await adminCall('pay_reject', {'pay_id': id});
+        if (!mounted) return;
+        toast(context, 'رد شد');
+        _load();
+      }
+    } catch (e) {
+      if (mounted) toast(context, errText(e));
+    }
+  }
+
+  Widget _h(String t, int n) => Padding(
+        padding: const EdgeInsets.fromLTRB(4, 10, 4, 8),
+        child: Text('$t ($n)',
+            style: TextStyle(
+                fontSize: 15, fontWeight: FontWeight.w800, color: col(0))),
+      );
+
+  Widget _err(String t) => Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: Text(t, style: const TextStyle(color: Colors.red)),
+      );
+
+  Widget _mailTile(Map<String, dynamic> m) {
+    final shop = _s(m, ['shop_name']);
+    final email = _s(m, ['contact']);
+    final phone = _s(m, ['phone']);
+    final months = _s(m, ['months']);
+    return box(
+      onTap: () => _mailActions(m),
+      Row(
+        children: [
+          Icon(Icons.mail_outline_rounded, color: col(0), size: 28),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(shop.isEmpty ? 'بدون نام' : shop,
+                    style: const TextStyle(
+                        fontSize: 15.5, fontWeight: FontWeight.w800)),
+                const SizedBox(height: 3),
+                Text('${_planFa(_s(m, ['plan']))}  •  $months ماه',
+                    style: TextStyle(color: mutedColor(), fontSize: 13)),
+                Text(email,
+                    textDirection: TextDirection.ltr,
+                    style: TextStyle(color: mutedColor(), fontSize: 12.5)),
+                if (phone.isNotEmpty)
+                  Text(phone,
+                      textDirection: TextDirection.ltr,
+                      style: TextStyle(color: mutedColor(), fontSize: 12.5)),
+                Text(dateText(m['created_at']),
+                    textDirection: TextDirection.ltr,
+                    style: TextStyle(color: mutedColor(), fontSize: 11.5)),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _payTile(Map<String, dynamic> m) {
+    final shop = _s(m, ['shop_name']);
+    final status = _s(m, ['status']);
+    return box(
+      onTap: () => _payActions(m),
+      Row(
+        children: [
+          Icon(Icons.currency_exchange_rounded, color: col(0), size: 28),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(shop.isEmpty ? _s(m, ['pay_id']) : shop,
+                    style: const TextStyle(
+                        fontSize: 15.5, fontWeight: FontWeight.w800)),
+                const SizedBox(height: 3),
+                Text(
+                    '${_planFa(_s(m, ['plan']))}  •  ${_s(m, ['months'])} ماه  •  ${_s(m, ['amount'])} USDT',
+                    style: TextStyle(color: mutedColor(), fontSize: 13)),
+                Text(_statusFa(status),
+                    style: TextStyle(
+                        color: status == 'review' ? Colors.orange : mutedColor(),
+                        fontSize: 12.5)),
+                if (_s(m, ['error']).isNotEmpty)
+                  Text(_s(m, ['error']),
+                      textDirection: TextDirection.ltr,
+                      style: const TextStyle(color: Colors.red, fontSize: 11.5)),
+                Text(dateText(m['created_at']),
+                    textDirection: TextDirection.ltr,
+                    style: TextStyle(color: mutedColor(), fontSize: 11.5)),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_noKey) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text('اول باید کلید ادمین را وارد کنی.',
+                  textAlign: TextAlign.center),
+              const SizedBox(height: 14),
+              FilledButton(
+                  onPressed: widget.onSettings,
+                  child: const Text('رفتن به تنظیمات')),
+            ],
+          ),
+        ),
+      );
+    }
+    if (_loading && _mail.isEmpty && _pay.isEmpty) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    return RefreshIndicator(
+      onRefresh: _load,
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+        children: [
+          Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: IconButton(
+                onPressed: _load, icon: const Icon(Icons.refresh_rounded)),
+          ),
+          _h('درخواست خرید فارسی (ایمیلی)', _mail.length),
+          if (_errMail != null) _err(_errMail!),
+          if (_errMail == null && _mail.isEmpty)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Text('درخواستی نیست',
+                  style: TextStyle(color: mutedColor())),
+            ),
+          for (final m in _mail) _mailTile(m),
+          _h('سفارش‌های USDT در انتظار', _pay.length),
+          if (_errPay != null) _err(_errPay!),
+          if (_errPay == null && _pay.isEmpty)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Text('سفارشی نیست',
+                  style: TextStyle(color: mutedColor())),
+            ),
+          for (final m in _pay) _payTile(m),
+        ],
+      ),
+    );
+  }
+}
+
 // ───────────────────────── تنظیمات ─────────────────────────
+
 class SettingsPage extends StatefulWidget {
   SettingsPage({super.key});
   @override
