@@ -40,3 +40,9 @@ String fmtNum(num n, [String? lang]) {
   }
   return localDigits((n < 0 ? '-' : '') + b.toString(), l);
 }
+
+/// مبلغ تتر با دو رقم اعشار: 1.49 / 10.77 / 35.91
+String fmtUsdt(num n, [String? lang]) {
+  final l = lang ?? kDigitsLang;
+  return localDigits(n.toStringAsFixed(2), l);
+}
