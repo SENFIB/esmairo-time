@@ -41,8 +41,9 @@ const List<String> kSlots = [
   'رنگ متن',
 ];
 
-// فونت پیش‌فرض داخل خود برنامه است. بقیه از Google Fonts دانلود و روی دستگاه ذخیره می‌شوند.
-const String kDefaultFont = 'Vazirmatn';
+// فونت‌های داخل برنامه. بقیه از Google Fonts دانلود و روی دستگاه ذخیره می‌شوند.
+const String kDefaultFont = 'Sahel';
+const List<String> kBundled = ['Sahel', 'Vazirmatn'];
 const List<String> kGoogleFonts = [
   'Noto Sans Arabic',
   'Noto Naskh Arabic',
@@ -62,6 +63,15 @@ const List<String> kGoogleFonts = [
   'Lemonada',
 ];
 
+List<int>? _parseColors(String? cs) {
+  if (cs == null) return null;
+  final parts = cs.split(',').map((e) => int.tryParse(e)).toList();
+  if (parts.length == 6 && !parts.contains(null)) {
+    return parts.map((e) => e!).toList();
+  }
+  return null;
+}
+
 class Prefs extends ChangeNotifier {
   SharedPreferences? _sp;
   String appTitle = 'ESMAIRO Time Admin';
@@ -72,9 +82,20 @@ class Prefs extends ChangeNotifier {
   Set<String> fontsOk = {};
   List<Srv> servers = [];
   int idx = 0;
-  List<int> colors = List<int>.from(kPresets.first.c);
+  List<int> colorsL = List<int>.from(kPresets[0].c);
+  List<int> colorsD = List<int>.from(kPresets[4].c);
+  bool dark = false;
   double radius = 18;
   double fontScale = 1.0;
+
+  List<int> get colors => dark ? colorsD : colorsL;
+  set colors(List<int> v) {
+    if (dark) {
+      colorsD = v;
+    } else {
+      colorsL = v;
+    }
+  }
 
   Srv? get cur => (idx >= 0 && idx < servers.length) ? servers[idx] : null;
 
@@ -90,13 +111,9 @@ class Prefs extends ChangeNotifier {
     idx = sp.getInt('idx') ?? 0;
     radius = sp.getDouble('radius') ?? 18;
     fontScale = sp.getDouble('fscale') ?? 1.0;
-    final cs = sp.getString('colors');
-    if (cs != null) {
-      final parts = cs.split(',').map((e) => int.tryParse(e)).toList();
-      if (parts.length == 6 && !parts.contains(null)) {
-        colors = parts.map((e) => e!).toList();
-      }
-    }
+    dark = sp.getBool('dark') ?? false;
+    colorsL = _parseColors(sp.getString('colors')) ?? colorsL;
+    colorsD = _parseColors(sp.getString('colorsd')) ?? colorsD;
     final raw = sp.getString('servers');
     if (raw != null) {
       try {
@@ -108,8 +125,11 @@ class Prefs extends ChangeNotifier {
     }
     if (servers.isEmpty) {
       servers = [
-        Srv('حساب ۱', 'https://esmairo-time.senfib-1373.workers.dev', '')
+        Srv('حساب ادمین', 'https://esmairo-time.senfib-1373.workers.dev', '')
       ];
+    }
+    for (final s in servers) {
+      if (s.name == 'حساب ۱') s.name = 'حساب ادمین';
     }
     if (idx >= servers.length || idx < 0) idx = 0;
   }
@@ -126,7 +146,9 @@ class Prefs extends ChangeNotifier {
       sp.setInt('idx', idx);
       sp.setDouble('radius', radius);
       sp.setDouble('fscale', fontScale);
-      sp.setString('colors', colors.join(','));
+      sp.setBool('dark', dark);
+      sp.setString('colors', colorsL.join(','));
+      sp.setString('colorsd', colorsD.join(','));
       sp.setString('servers', jsonEncode(servers.map((e) => e.toJson()).toList()));
     }
     notifyListeners();
@@ -143,7 +165,7 @@ Color onColor(Color c) =>
 Color mutedColor() => col(5).withOpacity(0.6);
 
 TextTheme _fontTheme(TextTheme t) {
-  if (P.font == kDefaultFont) return t;
+  if (kBundled.contains(P.font)) return t;
   try {
     return GoogleFonts.getTextTheme(P.font, t);
   } catch (_) {
@@ -167,7 +189,7 @@ ThemeData buildTheme() {
   );
   final base = ThemeData(
     useMaterial3: true,
-    fontFamily: kDefaultFont,
+    fontFamily: kBundled.contains(P.font) ? P.font : kDefaultFont,
     colorScheme: scheme,
     scaffoldBackgroundColor: bg,
     inputDecorationTheme:
@@ -656,6 +678,22 @@ class _HomePageState extends State<HomePage> {
   int _tab = 0;
   int _tok = 0;
 
+  void _rebuild() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    P.addListener(_rebuild);
+  }
+
+  @override
+  void dispose() {
+    P.removeListener(_rebuild);
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     final bar = col(4);
@@ -667,6 +705,15 @@ class _HomePageState extends State<HomePage> {
         foregroundColor: onColor(bar),
         surfaceTintColor: Colors.transparent,
         actions: [
+          IconButton(
+            tooltip: P.dark ? 'تم روشن' : 'تم تیره',
+            icon: Icon(
+                P.dark ? Icons.light_mode_rounded : Icons.dark_mode_rounded),
+            onPressed: () {
+              P.dark = !P.dark;
+              P.save();
+            },
+          ),
           if (P.servers.length > 1)
             PopupMenuButton<int>(
               icon: const Icon(Icons.cloud_rounded),
@@ -706,7 +753,7 @@ class _HomePageState extends State<HomePage> {
                     _tok++;
                   }),
                 ),
-                const SettingsPage(),
+                SettingsPage(),
               ],
             ),
           ),
@@ -817,7 +864,8 @@ class _LicensesPageState extends State<LicensesPage> {
 
   Future<void> _actions(Map<String, dynamic> m) async {
     final id = _s(m, ['shop', 'shop_id', 'id']);
-    if (id.isEmpty) {
+    final code = _s(m, ['code']);
+    if (id.isEmpty && code.isEmpty) {
       await showResult(context, 'اطلاعات', m);
       return;
     }
@@ -864,7 +912,10 @@ class _LicensesPageState extends State<LicensesPage> {
       ),
     );
     if (act == null || !mounted) return;
-    final ids = <String, dynamic>{'shop': id, 'shop_id': id, 'id': id};
+    final ids = <String, dynamic>{
+      if (code.isNotEmpty) 'code': code,
+      if (id.isNotEmpty) 'shop_id': id,
+    };
     switch (act) {
       case 'get':
         try {
@@ -929,6 +980,9 @@ class _LicensesPageState extends State<LicensesPage> {
                 if (id.isNotEmpty && id != name)
                   Text(id,
                       textDirection: TextDirection.ltr,
+                      style: TextStyle(color: mutedColor(), fontSize: 11.5))
+                else if (id.isEmpty)
+                  Text('کد قدیمی (بدون کسب‌وکار روی D1)',
                       style: TextStyle(color: mutedColor(), fontSize: 11.5)),
               ],
             ),
@@ -1179,7 +1233,7 @@ class _CreatePageState extends State<CreatePage> {
 
 // ───────────────────────── تنظیمات ─────────────────────────
 class SettingsPage extends StatefulWidget {
-  const SettingsPage({super.key});
+  SettingsPage({super.key});
   @override
   State<SettingsPage> createState() => _SettingsPageState();
 }
@@ -1211,7 +1265,7 @@ class _SettingsPageState extends State<SettingsPage> {
 
   Future<void> _pickFont(String f) async {
     if (_fontBusy.isNotEmpty) return;
-    if (f == kDefaultFont || P.fontsOk.contains(f)) {
+    if (kBundled.contains(f) || P.fontsOk.contains(f)) {
       P.font = f;
       P.save();
       setState(() {});
@@ -1342,7 +1396,7 @@ class _SettingsPageState extends State<SettingsPage> {
 
   Widget _fontTile(String f) {
     final sel = P.font == f;
-    final saved = f == kDefaultFont || P.fontsOk.contains(f);
+    final saved = kBundled.contains(f) || P.fontsOk.contains(f);
     final busy = _fontBusy == f;
     return ListTile(
       contentPadding: EdgeInsets.zero,
@@ -1351,7 +1405,7 @@ class _SettingsPageState extends State<SettingsPage> {
         sel ? Icons.check_circle_rounded : Icons.circle_outlined,
         color: col(0),
       ),
-      title: Text(f == kDefaultFont ? 'Vazirmatn (پیش‌فرض)' : f,
+      title: Text(f == kDefaultFont ? 'Sahel (پیش‌فرض)' : f,
           textDirection: TextDirection.ltr),
       trailing: busy
           ? const SizedBox(
@@ -1420,7 +1474,7 @@ class _SettingsPageState extends State<SettingsPage> {
             ],
           ),
         ),
-        _h('قالب آماده'),
+        _h(P.dark ? 'قالب آماده (تم تیره)' : 'قالب آماده (تم روشن)'),
         box(
           Wrap(
             spacing: 8,
@@ -1480,15 +1534,15 @@ class _SettingsPageState extends State<SettingsPage> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'فونت پیش‌فرض داخل برنامه است. هر فونت دیگر را که انتخاب کنی یک بار از Google Fonts دانلود و روی همین دستگاه ذخیره می‌شود، و دفعه‌ی بعد بدون اینترنت هم می‌ماند.',
+                'Sahel و Vazirmatn داخل برنامه هستند. هر فونت دیگر را که انتخاب کنی یک بار از Google Fonts دانلود و روی همین دستگاه ذخیره می‌شود و دفعه‌ی بعد بدون اینترنت هم می‌ماند.',
                 style: TextStyle(color: mutedColor(), fontSize: 12.5),
               ),
               const SizedBox(height: 8),
-              _fontTile(kDefaultFont),
+              for (final f in kBundled) _fontTile(f),
               for (final f in kGoogleFonts) _fontTile(f),
               const SizedBox(height: 6),
-              Text('نمونه: ۱۲۳۴۵ — نوبت‌دهی ESMAIRO Time',
-                  style: const TextStyle(fontSize: 16)),
+              const Text('نمونه: ۱۲۳۴۵ — نوبت‌دهی ESMAIRO Time',
+                  style: TextStyle(fontSize: 16)),
             ],
           ),
         ),
