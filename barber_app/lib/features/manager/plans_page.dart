@@ -1,5 +1,6 @@
 import 'package:barber_core/barber_core.dart';
 import 'package:flutter/material.dart';
+
 import '../../app/fmt.dart';
 import '../../app/free_plan.dart';
 import '../../app/plans_config.dart';
@@ -9,6 +10,7 @@ import '../../app/strings_s6.dart';
 import '../../app/theme.dart';
 import '../../app/widgets.dart';
 import 'buy_page.dart';
+import 'pay_api.dart';
 import 'pay_page.dart';
 import 'renew_page.dart';
 import 'shop_api.dart';
@@ -16,6 +18,7 @@ import 'shop_api.dart';
 class PlansPage extends StatefulWidget {
   const PlansPage(this.ctx, {super.key});
   final ShopCtx ctx;
+
   @override
   State<PlansPage> createState() => _PlansPageState();
 }
@@ -23,6 +26,17 @@ class PlansPage extends StatefulWidget {
 class _PlansPageState extends State<PlansPage> {
   String _sel = '';
   int _months = 1;
+  bool _loaded = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_loaded) return;
+    _loaded = true;
+    loadPlanInfo(SettingsScope.of(context)).then((_) {
+      if (mounted) setState(() {});
+    });
+  }
 
   IconData _icon(String key) {
     switch (key) {
@@ -51,13 +65,15 @@ class _PlansPageState extends State<PlansPage> {
     return t.t('pl_per_month', {'p': _amount(base, usdt, lang), 'c': c});
   }
 
-  String _planTitle(PlanDef p, T6 t, String lang) =>
-      p.isFree ? freeTx(lang, 'name') : t.t('pl_name_${p.key}');
+  String _planTitle(PlanDef p, T6 t, String lang) => p.isFree
+      ? freeTx(lang, 'name')
+      : (planNameOverride(p.key, lang) ?? t.t('pl_name_${p.key}'));
 
   String _featureText(PlanDef p, String f, T6 t, String lang,
       Map<String, Object?> nArgs) {
     if (p.isFree) return freeTx(lang, f);
-    return t.t(f, nArgs);
+    final k = (f == 'pl_f_barbers' && p.maxBarbers == 1) ? 'pl_f_barber_one' : f;
+    return t.t(k, nArgs);
   }
 
   /// جمع کل: تتر (غیرفارسی) یا تومان (فارسی)
