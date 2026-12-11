@@ -155,6 +155,9 @@ jobs:
         working-directory: barber_app
     steps:
       - uses: actions/checkout@v4
+      - name: Install unzip
+        shell: pwsh
+        run: choco install unzip -y --no-progress
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: '3.27.4'
