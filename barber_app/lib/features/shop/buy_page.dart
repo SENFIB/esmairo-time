@@ -1,5 +1,6 @@
 import 'package:barber_core/barber_core.dart';
 import 'package:flutter/material.dart';
+
 import '../../app/fmt.dart';
 import '../../app/plans_config.dart';
 import '../../app/settings.dart';
@@ -47,6 +48,14 @@ class _BuyPageState extends State<BuyPage> {
 
   String get _lang => widget.settings.lang;
   bool get _mailMode => _lang == 'fa' || !widget.plan.autoPay;
+
+  @override
+  void initState() {
+    super.initState();
+    loadPlanInfo(widget.settings).then((_) {
+      if (mounted) setState(() {});
+    });
+  }
 
   @override
   void dispose() {
@@ -183,7 +192,9 @@ class _BuyPageState extends State<BuyPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(t6.t('pl_name_${widget.plan.key}'),
+                Text(
+                    planNameOverride(widget.plan.key, lang) ??
+                        t6.t('pl_name_${widget.plan.key}'),
                     style: const TextStyle(
                         fontSize: 18, fontWeight: FontWeight.w800)),
                 const SizedBox(height: 12),
