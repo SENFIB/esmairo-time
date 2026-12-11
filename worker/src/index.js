@@ -1,13 +1,16 @@
 import { DAY, json, norm, okDevice, body, getRec, putRec, check, forward, newCode, err_, errOut, nowIso_ } from './util.js';
 import { runManager, runCustomer, buildReg, getReg, runSearch } from './routes.js';
-import { PAY_PLANS, issueNew, renewShop, payCreate, payStatus, paySubmit, payIssue } from './pay.js';
+import { PAY_PLANS, issueNew, renewShop, payCreate, payMail, payStatus, paySubmit, payIssue } from './pay.js';
 import { tickJob, nightlyJob } from './jobs.js';
+
 const MAX_SWITCH = 3;
 const MAX_DAYS = 36500;
+
 function daysOf(v, def) {
   const n = Math.floor(Number(v) || def);
   return Math.min(MAX_DAYS, Math.max(1, n));
 }
+
 async function codeOf(env, b) {
   const c = norm(b.code);
   if (c) return c;
@@ -16,6 +19,7 @@ async function codeOf(env, b) {
   const r = await env.DB.prepare('SELECT license_key FROM Shops WHERE shop_id=?').bind(id).first();
   return r && r.license_key ? norm(r.license_key) : '';
 }
+
 async function adminList(env) {
   const owners = [];
   let cursor;
@@ -48,10 +52,12 @@ async function adminList(env) {
     };
   });
 }
+
 export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url), p = url.pathname;
     if (p === '/' && req.method === 'GET') return json({ ok: true, v: 'd1' });
+
     if (p === '/a' && req.method === 'POST') {
       const b = await body(req), code = norm(b.code);
       if (!code || !okDevice(b.device)) return json({ ok: false, error: 'BAD_CODE' });
@@ -71,6 +77,7 @@ export default {
       await putRec(env, code, rec);
       return json({ ok: true, kind: 'owner', name: rec.name || '', plan: rec.plan || '', license: rec.license || '' });
     }
+
     if (p === '/p' && req.method === 'POST') {
       const b = await body(req), code = norm(b.code);
       if (!code || !okDevice(b.device)) return json({ ok: false, error: 'BAD_CODE' });
@@ -78,6 +85,7 @@ export default {
       if (r.e) return json({ ok: false, error: r.e });
       return json({ ok: true, code: r.rec.pub || '' });
     }
+
     if (p === '/x' && req.method === 'POST') {
       const code = norm(req.headers.get('x-c')), device = req.headers.get('x-d') || '';
       if (!code) return json({ ok: false, error: 'BAD_CODE' });
@@ -90,6 +98,7 @@ export default {
       try { new URL(r.rec.exec); } catch (_) { return json({ ok: false, error: 'BAD_CONFIG' }); }
       return forward(r.rec.exec, b, env);
     }
+
     if (p === '/s' && req.method === 'POST') {
       const b = await body(req);
       try {
@@ -97,24 +106,28 @@ export default {
         return json({ ok: true, data: runSearch(await getReg(env), b) });
       } catch (e) { return json(errOut(e)); }
     }
+
     if (p === '/c' && req.method === 'POST') {
       let b;
       try { b = JSON.parse(await req.text()); } catch (_) { return json({ ok: false, error: 'BAD_REQUEST' }); }
       if (!b || typeof b !== 'object') return json({ ok: false, error: 'BAD_REQUEST' });
       return json(await runCustomer(env, b, String(req.headers.get('x-b') || '')));
     }
+
     if (p === '/pay' && req.method === 'POST') {
       const b = await body(req);
       try {
         const a = String(b.action || '');
         let data;
         if (a === 'pay_create') data = await payCreate(env, b, req.headers.get('x-c') || '', req.headers.get('x-d') || '');
+        else if (a === 'pay_mail') data = await payMail(env, b);
         else if (a === 'pay_submit') data = await paySubmit(env, b);
         else if (a === 'pay_status') data = await payStatus(env, b);
         else throw err_('UNKNOWN_ACTION', 'عملیات نامعتبر است');
         return json({ ok: true, data: data });
       } catch (e) { return json(errOut(e)); }
     }
+
     if (p.startsWith('/admin/')) {
       if (!env.ADMIN_KEY || req.headers.get('x-admin') !== env.ADMIN_KEY) return json({ ok: false, error: 'FORBIDDEN' }, 403);
       const b = await body(req);
@@ -194,6 +207,10 @@ export default {
           const r = await env.DB.prepare("SELECT pay_id,plan,months,amount,status,txid,shop_name,phone,error,created_at FROM Payments WHERE kind='order' AND status IN ('review','pending','paid') ORDER BY created_at DESC LIMIT 50").all();
           return json({ ok: true, items: r.results });
         }
+        if (p === '/admin/mail_list') {
+          const r = await env.DB.prepare("SELECT pay_id,plan,months,contact,phone,shop_name,note,created_at FROM Payments WHERE kind='mail' ORDER BY created_at DESC LIMIT 100").all();
+          return json({ ok: true, items: r.results });
+        }
         if (p === '/admin/pay_approve') {
           const o = await env.DB.prepare("SELECT * FROM Payments WHERE pay_id=? AND kind='order'").bind(String(b.pay_id || '')).first();
           if (!o) return json({ ok: false, error: 'PAY_NOT_FOUND' });
@@ -210,6 +227,7 @@ export default {
     }
     return json({ ok: false, error: 'NOT_FOUND' }, 404);
   },
+
   async scheduled(event, env, ctx) {
     if (String(event.cron || '').startsWith('*/10')) ctx.waitUntil(tickJob(env));
     else ctx.waitUntil(nightlyJob(env));
