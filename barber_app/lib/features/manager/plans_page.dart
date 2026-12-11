@@ -8,6 +8,7 @@ import '../../app/strings_pay.dart';
 import '../../app/strings_s6.dart';
 import '../../app/theme.dart';
 import '../../app/widgets.dart';
+import 'buy_page.dart';
 import 'pay_page.dart';
 import 'renew_page.dart';
 import 'shop_api.dart';
@@ -81,6 +82,22 @@ class _PlansPageState extends State<PlansPage> {
       await widget.ctx.reload();
       if (mounted) Navigator.of(context).pop();
     }
+  }
+
+  /// فارسی: ارسال درخواست خرید با ایمیل
+  Future<void> _mailBuy(PlanDef p) async {
+    final shop = widget.ctx.session.shop;
+    await Navigator.of(context).push<String>(
+      MaterialPageRoute(
+        builder: (_) => BuyPage(
+          settings: SettingsScope.of(context),
+          plan: p,
+          months: _months,
+          shopName: shop.name,
+          phone: shop.phone,
+        ),
+      ),
+    );
   }
 
   Future<void> _haveCode(String planKey) async {
@@ -274,8 +291,16 @@ class _PlansPageState extends State<PlansPage> {
               onPressed: () {
                 _buy(p);
               },
+            )
+          else
+            GradientButton(
+              icon: Icons.mail_rounded,
+              label: pt.t('mail_btn'),
+              onPressed: () {
+                _mailBuy(p);
+              },
             ),
-          if (usdt) const SizedBox(height: 10),
+          const SizedBox(height: 10),
         ],
         GradientButton(
           outlined: true,
