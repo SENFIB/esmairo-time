@@ -7,7 +7,9 @@ const int kBuyWaitHours = 24;
 class BuyT {
   const BuyT(this.lang);
   final String lang;
+
   int get _i => lang == 'en' ? 1 : (lang == 'ar' ? 2 : 0);
+
   bool has(String k) => _d.containsKey(k);
 
   String t(String k, [Map<String, dynamic>? a]) {
@@ -27,7 +29,7 @@ class BuyT {
       case 'basic':
         return 'پایه';
       case 'pro':
-        return 'پرو';
+        return 'حرفه‌ای';
       case 'special':
         return 'ویژه';
     }
