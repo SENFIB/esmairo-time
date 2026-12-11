@@ -1,5 +1,7 @@
 import 'package:barber_core/barber_core.dart';
+
 import '../../app/config.dart';
+import '../../app/plans_config.dart';
 import '../../app/settings.dart';
 import 'gate.dart';
 
@@ -174,4 +176,20 @@ class PayApi {
       'lang': lang,
     });
   }
+
+  /// ظرفیت، شیفت، قیمت و اسم پلن‌ها از سرور
+  Future<Map<String, dynamic>> planInfo() => _call('plan_info', {});
+}
+
+DateTime? _planAt;
+
+/// تنظیم پلن‌ها را از سرور می‌گیرد (حداکثر هر ۲ دقیقه یک بار) و روی برنامه اعمال می‌کند.
+/// اگر سرور در دسترس نباشد، مقدارهای پیش‌فرض می‌مانند.
+Future<void> loadPlanInfo(AppSettings st) async {
+  final last = _planAt;
+  if (last != null && DateTime.now().difference(last).inSeconds < 120) return;
+  try {
+    applyPlanInfo(await PayApi(st).planInfo());
+    _planAt = DateTime.now();
+  } catch (_) {}
 }
