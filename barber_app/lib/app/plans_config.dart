@@ -1,7 +1,8 @@
 // ===== تنظیم قیمت‌ها و پلن‌ها =====
 // هر وقت خواستید قیمت یا تخفیف را عوض کنید فقط همین فایل را ویرایش کنید.
 // قیمت‌های تومانی و تتری فقط نمایشی هستند و قیمت واقعی را سرور حساب می‌کند
-// (باید با Config سرور یکی باشد: price_*_usdt و price_*_toman).
+// (باید با Config سرور یکی باشد: price_basic_usdt و price_pro_usdt).
+// سه پلن: رایگان، پایه، حرفه‌ای.
 
 class PlanDef {
   const PlanDef({
@@ -11,10 +12,10 @@ class PlanDef {
     required this.maxBarbers,
     required this.maxShifts,
     required this.features,
-    this.usdtMonthly = 0,
+    this.usdtMonthly = 0.0,
   });
 
-  /// free | basic | pro | special
+  /// free | basic | pro  (special فقط برای کاربران قدیمی روی سرور می‌ماند)
   final String key;
 
   /// قیمت یک ماه به تومان (۰ یعنی رایگان)
@@ -32,13 +33,13 @@ class PlanDef {
   /// کلید متن ویژگی‌ها (در strings_s5.dart). برای پلن رایگان کلیدها در free_plan.dart هستند
   final List<String> features;
 
-  /// قیمت یک ماه به تتر (عدد صحیح). ۰ یعنی با تتر فروخته نمی‌شود
-  final int usdtMonthly;
+  /// قیمت یک ماه به تتر (اعشاری، مثل 1.49). ۰ یعنی با تتر فروخته نمی‌شود
+  final double usdtMonthly;
 
   /// پرداخت آنلاین (تتر) فعال است؟
   bool get autoPay => usdtMonthly > 0;
 
-  /// پرداخت کارت‌به‌کارت (تومان) فعال است؟
+  /// پرداخت کارت‌به‌کارت (دیگر استفاده نمی‌شود)
   bool get cardPay => autoPay && monthly > 0;
 
   /// پلن رایگان؟
@@ -68,9 +69,9 @@ const PlanDef _free = PlanDef(
 
 const PlanDef _basic = PlanDef(
   key: 'basic',
-  monthly: 3000000,
+  monthly: 199000,
   oneTime: 0,
-  usdtMonthly: 9, // در Config سرور هم price_basic_usdt = 9
+  usdtMonthly: 1.49, // در Config سرور هم price_basic_usdt = 1.49
   maxBarbers: 1,
   maxShifts: 2,
   features: <String>[
@@ -85,9 +86,9 @@ const PlanDef _basic = PlanDef(
 
 const PlanDef _pro = PlanDef(
   key: 'pro',
-  monthly: 5000000,
+  monthly: 499000,
   oneTime: 0,
-  usdtMonthly: 19, // در Config سرور هم price_pro_usdt = 19
+  usdtMonthly: 3.99, // در Config سرور هم price_pro_usdt = 3.99
   maxBarbers: 5,
   maxShifts: 3,
   features: <String>[
@@ -101,9 +102,10 @@ const PlanDef _pro = PlanDef(
   ],
 );
 
+/// فقط برای کاربران قدیمی که هنوز روی سرور پلن ویژه دارند. فروخته نمی‌شود.
 const PlanDef _special = PlanDef(
   key: 'special',
-  monthly: 10000000,
+  monthly: 0,
   oneTime: 0,
   maxBarbers: 30,
   maxShifts: 5,
@@ -123,20 +125,20 @@ const PlanDef _special = PlanDef(
 );
 
 /// پلن‌های پولی که در صفحهٔ خرید نشان داده می‌شوند (رایگان در آن نیست)
-const List<PlanDef> kPlans = <PlanDef>[_basic, _pro, _special];
+const List<PlanDef> kPlans = <PlanDef>[_basic, _pro];
 
 /// پلن رایگان
 const PlanDef kFreePlan = _free;
 
 /// پلن‌هایی که هنگام ثبت‌نام نشان داده می‌شوند (رایگان اول)
-const List<PlanDef> kSignupPlans = <PlanDef>[_free, _basic, _pro, _special];
+const List<PlanDef> kSignupPlans = <PlanDef>[_free, _basic, _pro];
 
-/// همه‌ی پلن‌ها (برای جست‌وجو با کلید)
+/// همه‌ی پلن‌ها (برای جست‌وجو با کلید؛ شامل ویژه‌ی قدیمی)
 const List<PlanDef> kAllPlans = <PlanDef>[_free, _basic, _pro, _special];
 
 /// سقفِ شیفتِ یک پلن (برای ویرایشگر شیفت‌ها)
 int shiftCapForPlan(String planKey) {
-  // پلن شخصی از اپ حذف شده، ولی کاربران قدیمی آن روی سرور هنوز هستند
+  // شخصی و ویژه از اپ حذف شده، ولی کاربران قدیمی آن روی سرور هنوز هستند
   if (planKey == 'personal') return 5;
   for (final p in kAllPlans) {
     if (p.key == planKey) return p.maxShifts;
@@ -156,7 +158,7 @@ const Map<int, int> kDiscountPercent = <int, int>{
   12: 25,
 };
 
-/// ایمیل توسعه‌دهنده برای خرید پلن ویژه
+/// ایمیل توسعه‌دهنده (برای سازگاری با فایل‌های دیگر می‌ماند؛ در صفحه‌های خرید نمایش داده نمی‌شود)
 const String kSupportEmail = 'EFMFIB.1373@gmail.com';
 
 /// راه ارتباط برای خرید (قدیمی؛ برای سازگاری با فایل‌های دیگر می‌ماند)
@@ -169,9 +171,10 @@ int planTotal(PlanDef p, int months) {
   return (raw ~/ 1000) * 1000;
 }
 
-/// قیمت نهایی (تتر، عدد صحیح) برای نمایش؛ سرور هم دقیقاً همین فرمول را دارد
-int planTotalUsdt(PlanDef p, int months) {
+/// قیمت نهایی (تتر، با دو رقم اعشار). سرور هم دقیقاً همین فرمول را دارد.
+double planTotalUsdt(PlanDef p, int months) {
   final d = kDiscountPercent[months] ?? 0;
-  final v = (p.usdtMonthly * months * (100 - d) + 50) ~/ 100;
-  return v < 1 ? 1 : v;
+  final cents = (p.usdtMonthly * months * (100 - d)).round();
+  final v = cents / 100;
+  return v < 0.01 ? 0.01 : v;
 }
