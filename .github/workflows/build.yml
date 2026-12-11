@@ -2,6 +2,10 @@ name: Build
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - 'worker/**'
+      - 'admin_app/**'
+      - '.github/workflows/admin.yml'
   workflow_dispatch:
     inputs:
       target:
