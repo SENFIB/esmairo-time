@@ -45,6 +45,7 @@ export async function renewShop(env, shopId, plan, days, ownerCode) {
 }
 
 function pcfg(cfg, k, d) { const v = cfg[k]; return v === undefined || String(v).trim() === '' ? d : String(v).trim(); }
+
 function b58hex20(a) {
   const A = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
   let n = 0n;
@@ -53,12 +54,17 @@ function b58hex20(a) {
   if (h.length !== 50 || h.slice(0, 2) !== '41') return null;
   return h.slice(2, 42);
 }
+
+// قیمت ماهانه × ماه × (۱۰۰ - تخفیف)، با دو رقم اعشار (مثلاً ۱٫۴۹ یا ۴٫۰۲)
 function payTotal(cfg, plan, months) {
   const m = Number(pcfg(cfg, 'price_' + plan + '_usdt', 0));
   if (!(m > 0)) return 0;
-  return Math.max(1, Math.round(m * months * (100 - (PAY_DISCOUNT[months] || 0)) / 100));
+  const cents = Math.round(m * months * (100 - (PAY_DISCOUNT[months] || 0)));
+  return Math.max(0.01, cents / 100);
 }
+
 const payDays = (m) => (m === 12 ? 365 : m * 30);
+
 function payOut(o) {
   const m = Number(o.months) || 0;
   return { pay_id: o.pay_id, plan: o.plan, months: m, days: payDays(m), method: 'usdt', amount: String(o.amount), currency: 'USDT', status: o.status, expires_at: o.expires_at, license_key: o.status === 'paid' ? str_(o.license_key) : '' };
@@ -84,7 +90,7 @@ export async function payCreate(env, b, hCode, hDev) {
   const used = {};
   (await env.DB.prepare("SELECT amount FROM Payments WHERE kind='order' AND method='usdt' AND status='pending' AND created_at>?").bind(since).all()).results.forEach((r) => { used[String(r.amount)] = true; });
   let amt, tries = 0;
-  do { amt = (total + Math.floor(Math.random() * 99 + 1) / 1000).toFixed(3); tries++; } while (used[amt] && tries < 60);
+  do { amt = (total + Math.floor(Math.random() * 49 + 1) / 1000).toFixed(3); tries++; } while (used[amt] && tries < 80);
   if (used[amt]) throw err_('PAY_BUSY', 'سفارش‌ها زیاد است، چند دقیقه بعد دوباره تلاش کنید');
   const now = new Date(), o = {
     pay_id: 'P' + uid_(), kind: 'order', plan: plan, months: months, amount: amt, currency: 'USDT', method: 'usdt', status: 'pending', device_id: dev,
@@ -96,6 +102,28 @@ export async function payCreate(env, b, hCode, hDev) {
   const out = payOut(o);
   out.address = addr; out.network = 'TRC20';
   return out;
+}
+
+// درخواست خرید با ایمیل (فارسی): ذخیره در D1 با قفل ۲۴ ساعته برای ایمیل و دستگاه
+export async function payMail(env, b) {
+  const dev = cleanDevice_(b.device_id), plan = String(b.plan || '').trim().toLowerCase(), months = Number(b.months);
+  if (PAY_PLANS.indexOf(plan) === -1) throw err_('BAD_REQUEST', 'پلن نامعتبر است');
+  if (!Object.prototype.hasOwnProperty.call(PAY_DISCOUNT, months)) throw err_('BAD_REQUEST', 'مدت نامعتبر است');
+  const email = String(b.email || '').trim().toLowerCase().slice(0, 80);
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw err_('BAD_EMAIL', 'ایمیل معتبر نیست');
+  const rk = 'paym:' + dev;
+  rateCheck_(rk, 20); rateFail_(rk, 3600);
+  const since = new Date(Date.now() - 86400000).toISOString();
+  const dup = await env.DB.prepare("SELECT pay_id FROM Payments WHERE kind='mail' AND created_at>? AND (contact=? OR device_id=?) LIMIT 1").bind(since, email, dev).first();
+  if (dup) throw err_('MAIL_LIMIT', 'در ۲۴ ساعت گذشته یک درخواست ثبت شده است. لطفاً منتظر پاسخ بمانید');
+  const now = new Date(), o = {
+    pay_id: 'M' + uid_(), kind: 'mail', plan: plan, months: months, amount: '', currency: 'IRT', method: 'mail', status: 'request', device_id: dev,
+    shop_name: cleanText_(b.shop_name, 60), phone: String(b.phone || '').slice(0, 20), contact: email, note: 'lang:' + String(b.lang || 'fa').slice(0, 5),
+    created_at: now.toISOString(), expires_at: new Date(now.getTime() + 86400000).toISOString()
+  };
+  const ks = Object.keys(o);
+  await env.DB.prepare('INSERT INTO Payments(' + ks.join(',') + ') VALUES(' + ks.map(() => '?').join(',') + ')').bind(...ks.map((k) => o[k])).run();
+  return { pay_id: o.pay_id, status: 'request' };
 }
 
 async function payRow(env, b) {
