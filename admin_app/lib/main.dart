@@ -1,13 +1,12 @@
 import 'dart:async';
 import 'dart:convert';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 // ───────────────────────── تنظیمات و ظاهر ─────────────────────────
-
 class Srv {
   Srv(this.name, this.url, this.key);
   String name;
@@ -42,12 +41,35 @@ const List<String> kSlots = [
   'رنگ متن',
 ];
 
+// فونت پیش‌فرض داخل خود برنامه است. بقیه از Google Fonts دانلود و روی دستگاه ذخیره می‌شوند.
+const String kDefaultFont = 'Vazirmatn';
+const List<String> kGoogleFonts = [
+  'Noto Sans Arabic',
+  'Noto Naskh Arabic',
+  'Cairo',
+  'Tajawal',
+  'Almarai',
+  'IBM Plex Sans Arabic',
+  'Readex Pro',
+  'El Messiri',
+  'Changa',
+  'Amiri',
+  'Markazi Text',
+  'Lalezar',
+  'Harmattan',
+  'Mirza',
+  'Reem Kufi',
+  'Lemonada',
+];
+
 class Prefs extends ChangeNotifier {
   SharedPreferences? _sp;
   String appTitle = 'ESMAIRO Time Admin';
   String footer = 'Powered by ESMAIRO';
   String email = '';
   String site = '';
+  String font = kDefaultFont;
+  Set<String> fontsOk = {};
   List<Srv> servers = [];
   int idx = 0;
   List<int> colors = List<int>.from(kPresets.first.c);
@@ -63,6 +85,8 @@ class Prefs extends ChangeNotifier {
     footer = sp.getString('footer') ?? footer;
     email = sp.getString('email') ?? '';
     site = sp.getString('site') ?? '';
+    font = sp.getString('font') ?? kDefaultFont;
+    fontsOk = (sp.getStringList('fontsok') ?? <String>[]).toSet();
     idx = sp.getInt('idx') ?? 0;
     radius = sp.getDouble('radius') ?? 18;
     fontScale = sp.getDouble('fscale') ?? 1.0;
@@ -97,6 +121,8 @@ class Prefs extends ChangeNotifier {
       sp.setString('footer', footer);
       sp.setString('email', email);
       sp.setString('site', site);
+      sp.setString('font', font);
+      sp.setStringList('fontsok', fontsOk.toList());
       sp.setInt('idx', idx);
       sp.setDouble('radius', radius);
       sp.setDouble('fscale', fontScale);
@@ -110,13 +136,20 @@ class Prefs extends ChangeNotifier {
 final Prefs P = Prefs();
 
 Color col(int i) => Color(P.colors[i]);
-
 Color onColor(Color c) =>
     ThemeData.estimateBrightnessForColor(c) == Brightness.dark
         ? Colors.white
         : Colors.black87;
-
 Color mutedColor() => col(5).withOpacity(0.6);
+
+TextTheme _fontTheme(TextTheme t) {
+  if (P.font == kDefaultFont) return t;
+  try {
+    return GoogleFonts.getTextTheme(P.font, t);
+  } catch (_) {
+    return t;
+  }
+}
 
 ThemeData buildTheme() {
   final bg = col(2);
@@ -134,6 +167,7 @@ ThemeData buildTheme() {
   );
   final base = ThemeData(
     useMaterial3: true,
+    fontFamily: kDefaultFont,
     colorScheme: scheme,
     scaffoldBackgroundColor: bg,
     inputDecorationTheme:
@@ -150,12 +184,12 @@ ThemeData buildTheme() {
     ),
   );
   return base.copyWith(
-    textTheme: base.textTheme.apply(bodyColor: col(5), displayColor: col(5)),
+    textTheme: _fontTheme(
+        base.textTheme.apply(bodyColor: col(5), displayColor: col(5))),
   );
 }
 
 // ───────────────────────── ارتباط با سرور ─────────────────────────
-
 class AdminErr implements Exception {
   AdminErr(this.msg);
   final String msg;
@@ -308,7 +342,6 @@ String enDigits(String s) {
 }
 
 // ───────────────────────── ابزارهای رابط ─────────────────────────
-
 void toast(BuildContext context, String msg) {
   ScaffoldMessenger.maybeOf(context)
       ?.showSnackBar(SnackBar(content: Text(msg)));
@@ -583,7 +616,6 @@ Future<Color?> pickColor(BuildContext context, Color cur) async {
 }
 
 // ───────────────────────── برنامه ─────────────────────────
-
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await P.load();
@@ -592,7 +624,6 @@ Future<void> main() async {
 
 class AdminApp extends StatelessWidget {
   const AdminApp({super.key});
-
   @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
@@ -706,7 +737,6 @@ class _HomePageState extends State<HomePage> {
 }
 
 // ───────────────────────── لیست لایسنس‌ها ─────────────────────────
-
 class LicensesPage extends StatefulWidget {
   const LicensesPage({
     super.key,
@@ -1009,7 +1039,6 @@ class _LicensesPageState extends State<LicensesPage> {
 }
 
 // ───────────────────────── ساخت لایسنس ─────────────────────────
-
 class CreatePage extends StatefulWidget {
   const CreatePage({super.key, required this.onCreated});
   final VoidCallback onCreated;
@@ -1149,7 +1178,6 @@ class _CreatePageState extends State<CreatePage> {
 }
 
 // ───────────────────────── تنظیمات ─────────────────────────
-
 class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key});
   @override
@@ -1161,6 +1189,7 @@ class _SettingsPageState extends State<SettingsPage> {
   late final TextEditingController _footer;
   late final TextEditingController _email;
   late final TextEditingController _site;
+  String _fontBusy = '';
 
   @override
   void initState() {
@@ -1178,6 +1207,37 @@ class _SettingsPageState extends State<SettingsPage> {
     _email.dispose();
     _site.dispose();
     super.dispose();
+  }
+
+  Future<void> _pickFont(String f) async {
+    if (_fontBusy.isNotEmpty) return;
+    if (f == kDefaultFont || P.fontsOk.contains(f)) {
+      P.font = f;
+      P.save();
+      setState(() {});
+      return;
+    }
+    setState(() => _fontBusy = f);
+    try {
+      final r = await http
+          .get(Uri.parse(
+              'https://fonts.googleapis.com/css2?family=${f.replaceAll(' ', '+')}'))
+          .timeout(const Duration(seconds: 15));
+      if (r.statusCode != 200) throw Exception('http');
+      await GoogleFonts.pendingFonts([GoogleFonts.getFont(f)])
+          .timeout(const Duration(seconds: 40));
+      P.fontsOk.add(f);
+      P.font = f;
+      P.save();
+      if (mounted) toast(context, 'فونت دانلود و ذخیره شد');
+    } catch (_) {
+      if (mounted) {
+        toast(context,
+            'دانلود فونت انجام نشد. اینترنت یا فیلتر بودن Google Fonts را بررسی کن (یک بار با VPN).');
+      }
+    } finally {
+      if (mounted) setState(() => _fontBusy = '');
+    }
   }
 
   Future<void> _editServer([int? i]) async {
@@ -1279,6 +1339,33 @@ class _SettingsPageState extends State<SettingsPage> {
             style: TextStyle(
                 fontSize: 15, fontWeight: FontWeight.w800, color: col(0))),
       );
+
+  Widget _fontTile(String f) {
+    final sel = P.font == f;
+    final saved = f == kDefaultFont || P.fontsOk.contains(f);
+    final busy = _fontBusy == f;
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
+      dense: true,
+      leading: Icon(
+        sel ? Icons.check_circle_rounded : Icons.circle_outlined,
+        color: col(0),
+      ),
+      title: Text(f == kDefaultFont ? 'Vazirmatn (پیش‌فرض)' : f,
+          textDirection: TextDirection.ltr),
+      trailing: busy
+          ? const SizedBox(
+              width: 18,
+              height: 18,
+              child: CircularProgressIndicator(strokeWidth: 2))
+          : Icon(
+              saved ? Icons.download_done_rounded : Icons.cloud_download_outlined,
+              size: 20,
+              color: mutedColor(),
+            ),
+      onTap: () => _pickFont(f),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -1384,6 +1471,24 @@ class _SettingsPageState extends State<SettingsPage> {
                     }
                   },
                 ),
+            ],
+          ),
+        ),
+        _h('فونت'),
+        box(
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'فونت پیش‌فرض داخل برنامه است. هر فونت دیگر را که انتخاب کنی یک بار از Google Fonts دانلود و روی همین دستگاه ذخیره می‌شود، و دفعه‌ی بعد بدون اینترنت هم می‌ماند.',
+                style: TextStyle(color: mutedColor(), fontSize: 12.5),
+              ),
+              const SizedBox(height: 8),
+              _fontTile(kDefaultFont),
+              for (final f in kGoogleFonts) _fontTile(f),
+              const SizedBox(height: 6),
+              Text('نمونه: ۱۲۳۴۵ — نوبت‌دهی ESMAIRO Time',
+                  style: const TextStyle(fontSize: 16)),
             ],
           ),
         ),
