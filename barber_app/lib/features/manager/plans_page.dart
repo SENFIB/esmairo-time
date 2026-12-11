@@ -1,8 +1,5 @@
 import 'package:barber_core/barber_core.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
-import 'package:url_launcher/url_launcher.dart';
-
 import '../../app/fmt.dart';
 import '../../app/free_plan.dart';
 import '../../app/plans_config.dart';
@@ -18,7 +15,6 @@ import 'shop_api.dart';
 class PlansPage extends StatefulWidget {
   const PlansPage(this.ctx, {super.key});
   final ShopCtx ctx;
-
   @override
   State<PlansPage> createState() => _PlansPageState();
 }
@@ -39,21 +35,19 @@ class _PlansPageState extends State<PlansPage> {
     return Icons.content_cut_rounded;
   }
 
+  /// فارسی: فقط تومان. زبان‌های دیگر: فقط تتر.
+  bool _usdtMode(PlanDef p, String lang) => p.autoPay && lang != 'fa';
+
+  String _amount(num v, bool usdt, String lang) =>
+      usdt ? fmtUsdt(v, lang) : fmtNum(v.round(), lang);
+
   String _priceLine(PlanDef p, T6 t, String lang) {
     if (p.isFree) return freeTx(lang, 'price');
-    final c = t.t('pl_toman');
-    if (p.autoPay) {
-      final usdt = t.t('pl_per_month',
-          {'p': fmtNum(p.usdtMonthly, lang), 'c': 'USDT'});
-      if (lang == 'fa' && p.cardPay) {
-        final toman =
-            t.t('pl_per_month', {'p': fmtNum(p.monthly, lang), 'c': c});
-        return '$toman  ·  $usdt';
-      }
-      return usdt;
-    }
-    if (p.monthly == 0) return t.t('pl_free_now');
-    return t.t('pl_per_month', {'p': fmtNum(p.monthly, lang), 'c': c});
+    if (p.monthly == 0 && !p.autoPay) return t.t('pl_free_now');
+    final usdt = _usdtMode(p, lang);
+    final base = usdt ? p.usdtMonthly : p.monthly;
+    final c = usdt ? 'USDT' : t.t('pl_toman');
+    return t.t('pl_per_month', {'p': _amount(base, usdt, lang), 'c': c});
   }
 
   String _planTitle(PlanDef p, T6 t, String lang) =>
@@ -65,66 +59,30 @@ class _PlansPageState extends State<PlansPage> {
     return t.t(f, nArgs);
   }
 
-  /// جمع به واحد اصلی پلن (تتر برای پایه و پرو، تومان برای ویژه)
-  int _total(PlanDef p) {
-    if (p.autoPay) return planTotalUsdt(p, _months);
+  /// جمع کل: تتر (غیرفارسی) یا تومان (فارسی)
+  num _total(PlanDef p, bool usdt) {
+    if (usdt) return planTotalUsdt(p, _months);
     return planTotal(p, _months);
   }
 
-  /// خرید آنلاین. method: 'usdt' یا 'card'
-  Future<void> _buy(PlanDef p, String method) async {
-    final ok = await Navigator.of(context).push<bool>(
+  /// خرید با تتر. صفحهٔ پرداخت کد فعال‌سازی یا 'renewed' برمی‌گرداند.
+  Future<void> _buy(PlanDef p) async {
+    final res = await Navigator.of(context).push<String>(
       MaterialPageRoute(
         builder: (_) => PayPage(
           ctx: widget.ctx,
           plan: p,
           months: _months,
-          method: method,
+          method: 'usdt',
         ),
       ),
     );
-    if (ok == true) {
+    if (res != null && res.isNotEmpty) {
       await widget.ctx.reload();
       if (mounted) Navigator.of(context).pop();
     }
   }
 
-  /// نام کاربری مدیر (اگر در session باشد)
-  String _username() {
-    try {
-      final v = (widget.ctx.session as dynamic).username;
-      if (v != null && '$v'.trim().isNotEmpty) return '$v'.trim();
-    } catch (_) {}
-    return '';
-  }
-
-  /// پلن ویژه: باز کردن برنامه‌ی ایمیل با متن آماده (همیشه فارسی)
-  Future<void> _mail(PlanDef p, String lang) async {
-    final pt = PayT(lang);
-    final shop = widget.ctx.session.shop;
-    final user = _username();
-    final subject = PayT.mailSubject(p.key);
-    final body = PayT.mailBody(
-      planKey: p.key,
-      shopName: shop.name,
-      phone: shop.phone,
-      username: user.isEmpty ? '—' : user,
-    );
-    final uri = Uri.parse(
-        'mailto:$kSupportEmail?subject=${Uri.encodeComponent(subject)}&body=${Uri.encodeComponent(body)}');
-    var ok = false;
-    try {
-      ok = await launchUrl(uri);
-    } catch (_) {
-      ok = false;
-    }
-    if (!ok) {
-      await Clipboard.setData(const ClipboardData(text: kSupportEmail));
-      if (mounted) toast(context, pt.t('mail_copied', {'e': kSupportEmail}));
-    }
-  }
-
-  /// «کد لایسنس دارم»: برای پلن ویژه دو کادر (لایسنس + exec) نشان می‌دهد
   Future<void> _haveCode(String planKey) async {
     final ok = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
@@ -261,19 +219,17 @@ class _PlansPageState extends State<PlansPage> {
 
   Widget _panel(PlanDef p, T6 t, String lang) {
     final pt = PayT(lang);
-    final isUsdt = p.autoPay;
-    final paid = isUsdt || p.monthly > 0;
-    final monthly = isUsdt || p.monthly > 0;
-    final unit = isUsdt ? 'USDT' : t.t('pl_toman');
-    final total = _total(p);
-    final base = isUsdt ? p.usdtMonthly : p.monthly;
-    final full = monthly ? base * _months : total;
+    final usdt = _usdtMode(p, lang);
+    final paid = p.autoPay || p.monthly > 0;
+    final unit = usdt ? 'USDT' : t.t('pl_toman');
+    final total = _total(p, usdt);
+    final base = usdt ? p.usdtMonthly : p.monthly;
+    final full = base * _months;
     final saved = full - total;
-    final showCard = lang == 'fa' && p.cardPay;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (monthly)
+        if (paid)
           Wrap(
             spacing: 8,
             runSpacing: 8,
@@ -296,56 +252,30 @@ class _PlansPageState extends State<PlansPage> {
             children: [
               Text('${t.t('pl_total')}: ',
                   style: TextStyle(color: muted(context))),
-              Text('${fmtNum(total, lang)} $unit',
+              Text('${_amount(total, usdt, lang)} $unit',
                   style: const TextStyle(
                       fontSize: 17, fontWeight: FontWeight.w800)),
             ],
           ),
-          if (showCard)
+          if (saved > 0.001)
             Padding(
               padding: const EdgeInsets.only(top: 4),
               child: Text(
-                '${fmtNum(planTotal(p, _months), lang)} ${t.t('pl_toman')}',
-                style: const TextStyle(
-                    fontSize: 15, fontWeight: FontWeight.w700),
-              ),
-            ),
-          if (saved > 0)
-            Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child: Text(
-                t.t('pl_save', {'p': fmtNum(saved, lang), 'c': unit}),
+                t.t('pl_save',
+                    {'p': _amount(saved, usdt, lang), 'c': unit}),
                 style: const TextStyle(color: AppColors.green),
               ),
             ),
           const SizedBox(height: 14),
-          if (isUsdt) ...[
+          if (usdt)
             GradientButton(
               icon: Icons.currency_bitcoin_rounded,
               label: pt.t('buy_usdt'),
               onPressed: () {
-                _buy(p, 'usdt');
+                _buy(p);
               },
             ),
-            if (showCard) ...[
-              const SizedBox(height: 10),
-              GradientButton(
-                icon: Icons.credit_card_rounded,
-                label: pt.t('buy_card'),
-                onPressed: () {
-                  _buy(p, 'card');
-                },
-              ),
-            ],
-          ] else
-            GradientButton(
-              icon: Icons.mail_rounded,
-              label: pt.t('mail_btn'),
-              onPressed: () {
-                _mail(p, lang);
-              },
-            ),
-          const SizedBox(height: 10),
+          if (usdt) const SizedBox(height: 10),
         ],
         GradientButton(
           outlined: true,
