@@ -1,4 +1,5 @@
 import 'package:barber_core/barber_core.dart';
+import 'plans_config.dart';
 
 /// مهلتی که به مشتری گفته می‌شود (ساعت). اگر وعده‌ات فرق دارد فقط همین عدد را عوض کن
 const int kBuyWaitHours = 24;
@@ -25,6 +26,8 @@ class BuyT {
   String error(ApiException e) => has('err_${e.code}') ? t('err_${e.code}') : '';
 
   static String _faPlan(String key) {
+    final o = planNameOverride(key, 'fa');
+    if (o != null && o.isNotEmpty) return o;
     switch (key) {
       case 'basic':
         return 'پایه';
