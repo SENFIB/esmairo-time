@@ -1,5 +1,6 @@
 import 'package:barber_core/barber_core.dart';
 import 'package:flutter/material.dart';
+
 import '../../app/fmt.dart';
 import '../../app/free_plan.dart';
 import '../../app/plans_config.dart';
@@ -9,6 +10,7 @@ import '../../app/strings_s6.dart';
 import '../../app/theme.dart';
 import '../../app/widgets.dart';
 import 'buy_page.dart';
+import 'pay_api.dart';
 import 'pay_page.dart';
 import 'renew_page.dart';
 import 'shop_api.dart';
@@ -24,6 +26,17 @@ class PlansPage extends StatefulWidget {
 class _PlansPageState extends State<PlansPage> {
   String _sel = '';
   int _months = 1;
+  bool _loaded = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_loaded) return;
+    _loaded = true;
+    loadPlanInfo(SettingsScope.of(context)).then((_) {
+      if (mounted) setState(() {});
+    });
+  }
 
   IconData _icon(String key) {
     switch (key) {
@@ -53,13 +66,15 @@ class _PlansPageState extends State<PlansPage> {
         {'p': fmtUsdt(p.usdtMonthly, lang), 'c': 'USDT'});
   }
 
-  String _planTitle(PlanDef p, T6 t, String lang) =>
-      p.isFree ? freeTx(lang, 'name') : t.t('pl_name_${p.key}');
+  String _planTitle(PlanDef p, T6 t, String lang) => p.isFree
+      ? freeTx(lang, 'name')
+      : (planNameOverride(p.key, lang) ?? t.t('pl_name_${p.key}'));
 
   String _featureText(PlanDef p, String f, T6 t, String lang,
       Map<String, Object?> nArgs) {
     if (p.isFree) return freeTx(lang, f);
-    return t.t(f, nArgs);
+    final k = (f == 'pl_f_barbers' && p.maxBarbers == 1) ? 'pl_f_barber_one' : f;
+    return t.t(k, nArgs);
   }
 
   /// خرید: فارسی = درخواست با ایمیل خود کاربر، بقیه = تتر (کد همان لحظه)
@@ -151,7 +166,6 @@ class _PlansPageState extends State<PlansPage> {
     final isFreeShop = cur == 'free';
     final List<PlanDef> list =
         isFreeShop ? <PlanDef>[kFreePlan, ...kPlans] : kPlans;
-
     return GlassScaffold(
       title: t.t('pl_title'),
       maxWidth: 640,
@@ -244,7 +258,6 @@ class _PlansPageState extends State<PlansPage> {
     final num total = isFa ? planTotal(p, _months) : planTotalUsdt(p, _months);
     final num base = isFa ? p.monthly : p.usdtMonthly;
     final num saved = ((base * _months - total) * 100).round() / 100;
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
