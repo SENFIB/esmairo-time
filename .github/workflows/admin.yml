@@ -18,6 +18,27 @@ jobs:
         with:
           flutter-version: '3.27.4'
           channel: stable
+      - name: Download Vazirmatn font
+        working-directory: admin_app
+        shell: bash
+        run: |
+          mkdir -p assets/fonts
+          for w in Light Regular Medium SemiBold Bold; do
+            ok=0
+            for url in \
+              "https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/fonts/ttf/Vazirmatn-$w.ttf" \
+              "https://raw.githubusercontent.com/rastikerdar/vazirmatn/v33.003/fonts/ttf/Vazirmatn-$w.ttf" \
+              "https://raw.githubusercontent.com/rastikerdar/vazirmatn/master/fonts/ttf/Vazirmatn-$w.ttf"; do
+              curl -fsSL --retry 3 "$url" -o "assets/fonts/Vazirmatn-$w.ttf" || continue
+              size=$(wc -c < "assets/fonts/Vazirmatn-$w.ttf")
+              if [ "$size" -gt 50000 ]; then ok=1; break; fi
+            done
+            if [ "$ok" != "1" ]; then
+              echo "font download failed: $w"
+              exit 1
+            fi
+          done
+          ls -l assets/fonts
       - name: Create platform
         working-directory: admin_app
         run: flutter create . --org com.esmairo --project-name esmairo_admin --platforms=android
@@ -44,6 +65,27 @@ jobs:
         with:
           flutter-version: '3.27.4'
           channel: stable
+      - name: Download Vazirmatn font
+        working-directory: admin_app
+        shell: bash
+        run: |
+          mkdir -p assets/fonts
+          for w in Light Regular Medium SemiBold Bold; do
+            ok=0
+            for url in \
+              "https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/fonts/ttf/Vazirmatn-$w.ttf" \
+              "https://raw.githubusercontent.com/rastikerdar/vazirmatn/v33.003/fonts/ttf/Vazirmatn-$w.ttf" \
+              "https://raw.githubusercontent.com/rastikerdar/vazirmatn/master/fonts/ttf/Vazirmatn-$w.ttf"; do
+              curl -fsSL --retry 3 "$url" -o "assets/fonts/Vazirmatn-$w.ttf" || continue
+              size=$(wc -c < "assets/fonts/Vazirmatn-$w.ttf")
+              if [ "$size" -gt 50000 ]; then ok=1; break; fi
+            done
+            if [ "$ok" != "1" ]; then
+              echo "font download failed: $w"
+              exit 1
+            fi
+          done
+          ls -l assets/fonts
       - name: Create platform
         working-directory: admin_app
         shell: bash
