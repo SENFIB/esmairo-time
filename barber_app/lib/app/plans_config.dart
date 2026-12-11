@@ -1,40 +1,104 @@
 // ===== تنظیم قیمت‌ها و پلن‌ها =====
-// هر وقت خواستید قیمت یا تخفیف را عوض کنید فقط همین فایل را ویرایش کنید.
-// قیمت‌های تومانی و تتری فقط نمایشی هستند و قیمت واقعی را سرور حساب می‌کند
-// (باید با Config سرور یکی باشد: price_basic_usdt و price_pro_usdt).
+// ظرفیت، شیفت، قیمت و اسم پایه و حرفه‌ای از سرور (اپ ادمین) گرفته می‌شود و روی این مقدارها می‌نشیند.
+// مقدارهای زیر فقط پیش‌فرض هستند (وقتی سرور در دسترس نیست).
 // سه پلن: رایگان، پایه، حرفه‌ای.
+
+/// مقدارهایی که از سرور می‌آیند
+class PlanOverride {
+  const PlanOverride({
+    this.staff,
+    this.shifts,
+    this.monthly,
+    this.usdt,
+    this.names = const <String, String>{},
+  });
+  final int? staff;
+  final int? shifts;
+  final int? monthly;
+  final double? usdt;
+  final Map<String, String> names;
+}
+
+final Map<String, PlanOverride> _overrides = <String, PlanOverride>{};
+
+int? _toInt(dynamic v) {
+  if (v is num) return v.toInt();
+  return int.tryParse('$v'.trim());
+}
+
+double? _toDouble(dynamic v) {
+  if (v is num) return v.toDouble();
+  return double.tryParse('$v'.trim());
+}
+
+/// پاسخ سرور (plan_info) را روی پلن‌ها اعمال می‌کند
+void applyPlanInfo(Map<String, dynamic> data) {
+  for (final k in const <String>['basic', 'pro']) {
+    final m = data[k];
+    if (m is! Map) continue;
+    final staff = _toInt(m['staff']);
+    final shifts = _toInt(m['shifts']);
+    final irt = _toInt(m['irt']);
+    final usdt = _toDouble(m['usdt']);
+    final names = <String, String>{};
+    for (final l in const <String>['fa', 'en', 'ar']) {
+      final s = '${m['name_$l'] ?? ''}'.trim();
+      if (s.isNotEmpty) names[l] = s;
+    }
+    _overrides[k] = PlanOverride(
+      staff: (staff != null && staff >= 1) ? staff : null,
+      shifts: (shifts != null && shifts >= 1) ? shifts : null,
+      monthly: (irt != null && irt >= 0) ? irt : null,
+      usdt: (usdt != null && usdt >= 0) ? usdt : null,
+      names: names,
+    );
+  }
+}
+
+/// اسمی که ادمین برای پلن گذاشته (اگر نگذاشته باشد null)
+String? planNameOverride(String key, String lang) {
+  final s = _overrides[key]?.names[lang];
+  return (s == null || s.isEmpty) ? null : s;
+}
 
 class PlanDef {
   const PlanDef({
     required this.key,
-    required this.monthly,
+    required int monthly,
     required this.oneTime,
-    required this.maxBarbers,
-    required this.maxShifts,
+    required int maxBarbers,
+    required int maxShifts,
     required this.features,
-    this.usdtMonthly = 0.0,
-  });
+    double usdtMonthly = 0.0,
+  })  : _monthly = monthly,
+        _maxBarbers = maxBarbers,
+        _maxShifts = maxShifts,
+        _usdtMonthly = usdtMonthly;
 
   /// free | basic | pro  (special فقط برای کاربران قدیمی روی سرور می‌ماند)
   final String key;
+  final int _monthly;
+  final int _maxBarbers;
+  final int _maxShifts;
+  final double _usdtMonthly;
 
   /// قیمت یک ماه به تومان (۰ یعنی رایگان)
-  final int monthly;
+  int get monthly => _overrides[key]?.monthly ?? _monthly;
 
   /// قیمت خرید یک‌باره (دیگر استفاده نمی‌شود؛ برای سازگاری می‌ماند)
   final int oneTime;
 
-  /// سقف پرسنل (۰ یعنی نامحدود)
-  final int maxBarbers;
+  /// سقف پرسنل
+  int get maxBarbers => _overrides[key]?.staff ?? _maxBarbers;
 
   /// سقف شیفت کاری هر نفر در روز
-  final int maxShifts;
+  int get maxShifts => _overrides[key]?.shifts ?? _maxShifts;
 
   /// کلید متن ویژگی‌ها (در strings_s5.dart). برای پلن رایگان کلیدها در free_plan.dart هستند
   final List<String> features;
 
-  /// قیمت یک ماه به تتر (اعشاری، مثل 1.49). ۰ یعنی با تتر فروخته نمی‌شود
-  final double usdtMonthly;
+  /// قیمت یک ماه به تتر (اعشاری). ۰ یعنی با تتر فروخته نمی‌شود
+  double get usdtMonthly => _overrides[key]?.usdt ?? _usdtMonthly;
 
   /// پرداخت آنلاین (تتر) فعال است؟
   bool get autoPay => usdtMonthly > 0;
@@ -46,8 +110,7 @@ class PlanDef {
   bool get isFree => key == 'free';
 }
 
-/// مدت پلن رایگان (روز) و سقف نوبت روزانه. فقط نمایشی؛ سرور (Config) تعیین‌کننده است:
-/// free_days و free_max_bookings_per_day
+/// مدت پلن رایگان (روز) و سقف نوبت روزانه. فقط نمایشی؛ سرور (Config) تعیین‌کننده است
 const int kFreeDays = 30;
 const int kFreeMaxBookingsPerDay = 10;
 
@@ -71,11 +134,11 @@ const PlanDef _basic = PlanDef(
   key: 'basic',
   monthly: 199000,
   oneTime: 0,
-  usdtMonthly: 1.49, // در Config سرور هم price_basic_usdt = 1.49
-  maxBarbers: 1,
+  usdtMonthly: 1.49,
+  maxBarbers: 2,
   maxShifts: 2,
   features: <String>[
-    'pl_f_barber_one',
+    'pl_f_barbers',
     'pl_f_shifts',
     'pl_f_booking',
     'pl_f_biz',
@@ -88,8 +151,8 @@ const PlanDef _pro = PlanDef(
   key: 'pro',
   monthly: 499000,
   oneTime: 0,
-  usdtMonthly: 3.99, // در Config سرور هم price_pro_usdt = 3.99
-  maxBarbers: 5,
+  usdtMonthly: 3.99,
+  maxBarbers: 15,
   maxShifts: 3,
   features: <String>[
     'pl_f_barbers',
@@ -138,7 +201,6 @@ const List<PlanDef> kAllPlans = <PlanDef>[_free, _basic, _pro, _special];
 
 /// سقفِ شیفتِ یک پلن (برای ویرایشگر شیفت‌ها)
 int shiftCapForPlan(String planKey) {
-  // شخصی و ویژه از اپ حذف شده، ولی کاربران قدیمی آن روی سرور هنوز هستند
   if (planKey == 'personal') return 5;
   for (final p in kAllPlans) {
     if (p.key == planKey) return p.maxShifts;
