@@ -22,13 +22,11 @@ function createWindow() {
   win.removeMenu();
   win.webContents.setWindowOpenHandler(({ url }) => { openExternal(url); return { action: 'deny' }; });
   win.webContents.on('will-navigate', (event, target) => {
-    try { const u = new URL(target); if (u.protocol !== 'https:' || u.host !== APP_HOST) { event.preventDefault(); openExternal(target); } }
-    catch { event.preventDefault(); }
+    if (target.startsWith('file:')) return;
+    event.preventDefault();
+    openExternal(target);
   });
-  win.webContents.on('did-fail-load', (_event, code, _desc, _url, isMainFrame) => {
-    if (isMainFrame && code !== -3) showOffline();
-  });
-  win.loadURL(APP_URL).catch(showOffline);
+  win.loadFile(path.resolve(__dirname, '../web/index.html')).catch(showOffline);
 }
 function openExternal(target) {
   try { const u = new URL(target); if (u.protocol === 'https:') shell.openExternal(u.toString()); }

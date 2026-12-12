@@ -3,20 +3,20 @@
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#0b0b0f"><meta name="description" content="پنل مدیریت ESMAIRO Time">
-  <link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icon.png">
-  <link rel="stylesheet" href="/admin.css"><title>ESMAIRO · مدیریت</title>
+  <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.png">
+  <link rel="stylesheet" href="admin.css"><title>ESMAIRO · مدیریت</title>
 </head>
 <body>
   <main class="wrap">
     <section id="login" class="login glass">
-      <img src="/icon.png" class="login-logo" alt="ESMAIRO">
+      <img src="icon.png" class="login-logo" alt="ESMAIRO">
       <h1 id="login-brand" class="gold-text">ESMAIRO</h1><p class="muted">پنل مدیریت</p>
       <form id="login-form"><label for="admin-key">کلید مدیریت (ADMIN_KEY)</label><input id="admin-key" type="password" autocomplete="current-password" dir="ltr" required maxlength="512" placeholder="کلید مدیریت">
         <button class="btn primary full" type="submit">ورود</button><p id="login-error" class="error" role="alert"></p>
       </form>
     </section>
     <section id="panel" hidden>
-      <header class="topbar glass"><div class="brand"><img src="/icon.png" alt=""><div><b><span id="header-brand">ESMAIRO</span> <span class="muted">· مدیریت</span></b><small class="muted" id="server-hint">مدیریت کسب‌وکارها و اشتراک‌ها</small></div></div>
+      <header class="topbar glass"><div class="brand"><img src="icon.png" alt=""><div><b><span id="header-brand">ESMAIRO</span> <span class="muted">· مدیریت</span></b><small class="muted" id="server-hint">مدیریت کسب‌وکارها و اشتراک‌ها</small></div></div>
         <div class="top-actions"><button class="icon-btn" id="refresh" aria-label="تازه‌سازی" title="تازه‌سازی">⟳</button><button class="icon-btn" id="theme-toggle" aria-label="تغییر تم" title="تغییر تم">◐</button><button class="icon-btn danger" id="logout" aria-label="خروج" title="خروج">⇥</button></div>
       </header>
       <nav class="tabs glass" aria-label="بخش‌های مدیریت">
@@ -47,5 +47,6 @@
   </main>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
   <dialog id="dialog"><form method="dialog" id="dialog-form"><h3 id="dialog-title"></h3><p id="dialog-text" class="muted"></p><input id="dialog-input" hidden><select id="dialog-select" hidden></select><div class="dialog-actions"><button class="btn subtle" value="cancel">انصراف</button><button class="btn primary" id="dialog-ok" value="ok">تأیید</button></div></form></dialog>
-  <script src="/admin.js" defer></script>
+  <script>window.ESMAIRO_API_BASE='https://esmairo-time.senfib-1373.workers.dev';</script>
+  <script src="admin.js" defer></script>
 </body></html>
