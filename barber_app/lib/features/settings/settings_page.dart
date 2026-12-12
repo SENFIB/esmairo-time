@@ -484,8 +484,7 @@ class _SettingsPageState extends State<SettingsPage> {
             child: Padding(
               padding: const EdgeInsets.only(bottom: 8),
               child: Text(
-                _x3(st.lang, 'قدرت‌گرفته از اسماعیل', 'Powered by Esmail',
-                    'بدعم إسماعيل'),
+                poweredByLine(st.lang),
                 style: TextStyle(
                   color: muted(context).withOpacity(0.8),
                   fontSize: 12,

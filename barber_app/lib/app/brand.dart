@@ -31,6 +31,16 @@ String developerLine(String lang) {
   return BrandConfig.instance.power(lang, fallback);
 }
 
+/// عبارت «قدرت‌گرفته از» که جداگانه از متن توسعه‌دهنده در پنل تنظیم می‌شود.
+String poweredByLine(String lang) {
+  final fallback = switch (lang) {
+    'en' => 'Powered by Esmail',
+    'ar' => 'بدعم إسماعيل',
+    _ => 'قدرت‌گرفته از اسماعیل',
+  };
+  return BrandConfig.instance.poweredBy(lang, fallback);
+}
+
 /// لوگوی خودت (barber_app/assets/logo.png)
 class EsmairoMark extends StatelessWidget {
   final double size;
