@@ -3,7 +3,7 @@ import 'package:barber_core/barber_core.dart';
 import '../../app/config.dart';
 import '../../app/plans_config.dart';
 import '../../app/settings.dart';
-import 'gate.dart';
+import '../manager/gate.dart';
 
 num? _num(dynamic v) {
   if (v is num) return v;
