@@ -78,8 +78,20 @@ jobs:
           npx cap sync android
           python ../tools/make_icon.py android android/app/src/main/res
       - name: Build Android debug APK
+        id: android-build
+        continue-on-error: true
         working-directory: admin_shell/android
-        run: ./gradlew assembleDebug --stacktrace
+        run: set -o pipefail; ./gradlew assembleDebug --stacktrace --info 2>&1 | tee gradle-build.log
+      - name: Upload Android build log
+        if: steps.android-build.outcome == 'failure'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ESMAIRO-Time-Admin-Android-build-log
+          path: admin_shell/android/gradle-build.log
+          retention-days: 7
+      - name: Fail if Android build failed
+        if: steps.android-build.outcome == 'failure'
+        run: exit 1
       - uses: actions/upload-artifact@v4
         with:
           name: ESMAIRO-Time-Admin-Android-debug-APK

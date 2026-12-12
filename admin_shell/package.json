@@ -23,6 +23,8 @@
     "productName": "ESMAIRO Time Admin",
     "directories": { "output": "dist" },
     "files": ["electron/**/*", "assets/**/*", "package.json"],
+    "compression": "maximum",
+    "electronLanguages": ["en-US"],
     "win": { "icon": "../worker/admin/icon.ico", "target": ["portable"] },
     "portable": { "artifactName": "ESMAIRO-Time-Admin-${version}-Windows-${arch}.${ext}" }
   }
