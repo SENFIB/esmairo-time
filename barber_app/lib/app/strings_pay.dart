@@ -1,4 +1,5 @@
 import 'package:barber_core/barber_core.dart';
+import 'fmt.dart';
 import 'strings.dart';
 
 /// متن‌های پرداخت (تتر و کارت‌به‌کارت) و خرید پلن ویژه (فارسی، انگلیسی، عربی)
@@ -13,9 +14,13 @@ class PayT {
   String t(String k, [Map<String, dynamic>? a]) {
     final v = _d[k];
     if (v == null) return k;
-    var s = v[_i];
+    var s = localDigits(v[_i], lang);
     a?.forEach((key, val) {
-      s = s.replaceAll('{$key}', '$val');
+      final raw = '$val';
+      final localized = val is num || RegExp(r'^-?\d+(?:[.,]\d+)?$').hasMatch(raw)
+          ? localDigits(raw, lang)
+          : raw;
+      s = s.replaceAll('{$key}', localized);
     });
     return s;
   }
