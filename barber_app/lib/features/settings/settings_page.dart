@@ -451,23 +451,6 @@ class _SettingsPageState extends State<SettingsPage> {
           ],
           const SizedBox(height: 28),
           Center(
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const EsmairoMark(size: 22),
-                const SizedBox(width: 8),
-                Text(
-                  developerLine(st.lang),
-                  style: TextStyle(
-                    color: muted(context),
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Center(
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTap: _tapVersion,

@@ -19,8 +19,6 @@ class BrandConfig extends ChangeNotifier {
 
   String brand(String lang, String fallback) =>
       _pick('brand${lang == 'fa' ? '' : lang == 'en' ? 'En' : 'Ar'}', fallback);
-  String power(String lang, String fallback) =>
-      _pick('power${lang == 'fa' ? '' : lang == 'en' ? 'En' : 'Ar'}', fallback);
   String poweredBy(String lang, String fallback) => _pick(
         'poweredBy${lang == 'fa' ? '' : lang == 'en' ? 'En' : 'Ar'}',
         fallback,

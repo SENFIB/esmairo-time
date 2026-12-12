@@ -184,7 +184,7 @@ export default {
     }
     if (p === '/config' && req.method === 'GET') {
       const cfg = await cfgNow(env);
-      return json({ ok: true, config: { brand: cfg.brand_fa || '', brandEn: cfg.brand_en || '', brandAr: cfg.brand_ar || '', power: cfg.power_fa || '', powerEn: cfg.power_en || '', powerAr: cfg.power_ar || '', poweredBy: cfg.powered_by_fa || '', poweredByEn: cfg.powered_by_en || '', poweredByAr: cfg.powered_by_ar || '', contact: cfg.brand_contact || '', site: cfg.brand_site || '' } });
+      return json({ ok: true, config: { brand: cfg.brand_fa || '', brandEn: cfg.brand_en || '', brandAr: cfg.brand_ar || '', poweredBy: cfg.powered_by_fa || '', poweredByEn: cfg.powered_by_en || '', poweredByAr: cfg.powered_by_ar || '', contact: cfg.brand_contact || '', site: cfg.brand_site || '' } });
     }
     if (p === '/pay' && req.method === 'POST') {
       const b = await body(req);
@@ -340,10 +340,10 @@ export default {
         }
         if (p === '/admin/brand_get') {
           const cfg = await cfgNow(env);
-          return json({ ok: true, config: { brand_fa: cfg.brand_fa || '', brand_en: cfg.brand_en || '', brand_ar: cfg.brand_ar || '', power_fa: cfg.power_fa || '', power_en: cfg.power_en || '', power_ar: cfg.power_ar || '', powered_fa: cfg.powered_by_fa || '', powered_en: cfg.powered_by_en || '', powered_ar: cfg.powered_by_ar || '', contact: cfg.brand_contact || '', site: cfg.brand_site || '' } });
+          return json({ ok: true, config: { brand_fa: cfg.brand_fa || '', brand_en: cfg.brand_en || '', brand_ar: cfg.brand_ar || '', powered_fa: cfg.powered_by_fa || '', powered_en: cfg.powered_by_en || '', powered_ar: cfg.powered_by_ar || '', contact: cfg.brand_contact || '', site: cfg.brand_site || '' } });
         }
         if (p === '/admin/brand_set') {
-          const fields = { brand_fa: 30, brand_en: 30, brand_ar: 30, power_fa: 80, power_en: 80, power_ar: 80, powered_fa: 80, powered_en: 80, powered_ar: 80, contact: 300, site: 200 };
+          const fields = { brand_fa: 30, brand_en: 30, brand_ar: 30, powered_fa: 80, powered_en: 80, powered_ar: 80, contact: 300, site: 200 };
           for (const [field, max] of Object.entries(fields)) {
             if (b[field] === undefined) continue;
             const value = String(b[field]).replace(/[\u0000-\u001f]/g, ' ').trim();

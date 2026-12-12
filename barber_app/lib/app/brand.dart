@@ -21,24 +21,27 @@ String appNameFor(String lang) {
   return BrandConfig.instance.brand(lang, fallback);
 }
 
-/// خط «توسعه‌دهنده» به سه زبان
-String developerLine(String lang) {
-  final fallback = switch (lang) {
-    'en' => 'Developer: Esmaeil',
-    'ar' => 'المطوّر: إسماعيل',
-    _ => 'توسعه‌دهنده: اسماعیل',
-  };
-  return BrandConfig.instance.power(lang, fallback);
-}
-
-/// عبارت «قدرت‌گرفته از» که جداگانه از متن توسعه‌دهنده در پنل تنظیم می‌شود.
+/// برچسب ثابت برنامه + نامی که مدیر از پنل تنظیم می‌کند.
 String poweredByLine(String lang) {
-  final fallback = switch (lang) {
-    'en' => 'Powered by Esmail',
-    'ar' => 'بدعم إسماعيل',
-    _ => 'قدرت‌گرفته از اسماعیل',
+  final fallbackName = switch (lang) {
+    'en' => 'Esmail',
+    'ar' => 'إسماعيل',
+    _ => 'اسماعیل',
   };
-  return BrandConfig.instance.poweredBy(lang, fallback);
+  var name = BrandConfig.instance.poweredBy(lang, fallbackName).trim();
+  final oldPrefix = switch (lang) {
+    'en' => RegExp(r'^\s*powered\s+by\s*', caseSensitive: false),
+    'ar' => RegExp(r'^\s*بدعم\s*'),
+    _ => RegExp(r'^\s*قدرت[‌\s-]*گرفته\s+از\s*'),
+  };
+  name = name.replaceFirst(oldPrefix, '').trim();
+  if (name.isEmpty) name = fallbackName;
+  final prefix = switch (lang) {
+    'en' => 'Powered by',
+    'ar' => 'بدعم',
+    _ => 'قدرت‌گرفته از',
+  };
+  return '$prefix $name';
 }
 
 /// لوگوی خودت (barber_app/assets/logo.png)
