@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#0b0b0f"><meta name="description" content="پنل مدیریت ESMAIRO Time">
+  <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.png">
+  <link rel="stylesheet" href="admin.css"><title>Esmairo Time Admin</title>
+</head>
+<body>
+  <main class="wrap">
+    <section id="login" class="login glass">
+      <img src="icon.png" class="login-logo" alt="ESMAIRO">
+      <h1 id="login-brand" class="gold-text">ESMAIRO</h1><p class="muted">پنل مدیریت</p>
+      <form id="login-form"><label for="admin-key">کلید مدیریت (ADMIN_KEY)</label><input id="admin-key" type="password" autocomplete="current-password" dir="ltr" required maxlength="512" placeholder="کلید مدیریت">
+        <button class="btn primary full" type="submit">ورود</button><p id="login-error" class="error" role="alert"></p>
+      </form>
+    </section>
+    <section id="panel" hidden>
+      <header class="topbar glass"><div class="brand"><img src="icon.png" alt=""><div><b><span id="header-brand">ESMAIRO</span> <span class="muted">· مدیریت</span></b><small class="muted" id="server-hint">مدیریت کسب‌وکارها و اشتراک‌ها</small></div></div>
+        <div class="top-actions"><button class="icon-btn" id="refresh" aria-label="تازه‌سازی" title="تازه‌سازی">⟳</button><button class="icon-btn" id="theme-toggle" aria-label="تغییر تم" title="تغییر تم">◐</button><button class="icon-btn danger" id="logout" aria-label="خروج" title="خروج">⇥</button></div>
+      </header>
+      <nav class="tabs glass" aria-label="بخش‌های مدیریت">
+        <button class="tab active" data-tab="licenses"><span>👤</span>لایسنس‌ها</button><button class="tab" data-tab="orders"><span>🧾</span>سفارش‌ها</button><button class="tab" data-tab="codes"><span>🔑</span>کدها</button><button class="tab" data-tab="create"><span>➕</span>ساخت</button><button class="tab" data-tab="settings"><span>⚙️</span>تنظیمات</button>
+      </nav>
+      <section class="view" id="view-licenses">
+        <div class="stats" id="stats"></div>
+        <label class="search glass"><span>⌕</span><input id="search" type="search" placeholder="جست‌وجوی نام کسب‌وکار یا کد لایسنس…"></label>
+        <div class="toolbar"><span class="muted" id="license-count"></span><button class="btn subtle" id="license-refresh">تازه‌سازی</button></div>
+        <div id="license-list" class="stack"></div>
+      </section>
+      <section class="view" id="view-orders" hidden><div id="order-summary" class="summary glass"></div><div class="toolbar"><h2>سفارش‌ها و درخواست‌ها</h2><button class="btn subtle" id="orders-refresh">تازه‌سازی</button></div><div id="order-list" class="stack"></div></section>
+      <section class="view" id="view-codes" hidden><div class="toolbar glass code-toolbar"><div class="segmented" id="code-filter"><button data-filter="free" class="selected">آزاد</button><button data-filter="used">استفاده‌شده</button><button data-filter="all">همه</button></div><button class="btn subtle" id="copy-free">📋 کپی کدهای آزاد</button></div><div id="code-list" class="stack"></div></section>
+      <section class="view" id="view-create" hidden>
+        <article class="glass"><h2>ساخت کد فعال‌سازی کسب‌وکار</h2><p class="muted small">کد از سیستم فعلی ساخته می‌شود و برای یک کسب‌وکار واقعی و ثبت‌نام مدیر آن معتبر است.</p>
+          <form id="create-code-form" class="form-grid"><label>نام کسب‌وکار<input name="name" maxlength="60" placeholder="نام کسب‌وکار (اختیاری)"></label><label>پلن<select name="plan"><option value="basic">پایه</option><option value="pro">حرفه‌ای</option></select></label><label>روز اشتراک<input name="days" type="number" value="30" min="1" max="36500" required></label><label>تعداد کد<input name="count" type="number" value="1" min="1" max="100" required></label><button class="btn primary" type="submit">ساخت کد</button></form><div id="created-codes" class="code-output" hidden></div>
+        </article>
+      </section>
+      <section class="view" id="view-settings" hidden>
+        <article class="glass"><h2>نام و اطلاعات برنامه</h2><p class="muted small">در تنظیمات سرور ذخیره می‌شوند و اپ اصلی آن‌ها را دریافت می‌کند.</p><div class="brand-preview"><b id="brand-preview-name">ESMAIRO</b><small id="brand-preview-power">قدرت گرفته از اسماعیل</small></div><form id="brand-form" class="form-grid"><label>نام فارسی<input name="brand_fa" maxlength="30"></label><label>نام انگلیسی<input name="brand_en" maxlength="30" dir="ltr"></label><label>نام عربی<input name="brand_ar" maxlength="30"></label><label>قدرت گرفته از (فارسی)<input name="power_fa" maxlength="80"></label><label>Powered by (English)<input name="power_en" maxlength="80" dir="ltr"></label><label>الجهة المطورة (عربي)<input name="power_ar" maxlength="80"></label><label>متن تماس<input name="contact" maxlength="300"></label><label>آدرس سایت<input name="site" maxlength="200" dir="ltr"></label><button class="btn primary" type="submit">ذخیره تنظیمات عمومی</button></form></article>
+        <article class="glass"><h2>ظاهر این پنل</h2><p class="muted small">تنظیمات زیر فقط روی همین دستگاه ذخیره می‌شوند.</p><div class="setting-row"><span>تم</span><div class="segmented"><button data-theme="dark">تیره</button><button data-theme="light">روشن</button></div></div><div class="setting-row"><span>رنگ اصلی</span><div class="swatches" id="swatches"></div><input id="custom-color" type="color" aria-label="انتخاب رنگ دلخواه"></div><div class="setting-row"><span>فونت</span><select id="font-family"><option value="Vazirmatn,Tahoma,sans-serif">وزیرمتن</option><option value="Tahoma,sans-serif">تاهوما</option><option value="system-ui,sans-serif">فونت سیستم</option></select></div><div class="setting-row"><span>اندازه نوشته</span><select id="font-size"><option value="14">کوچک · ۱۴</option><option value="15">متوسط · ۱۵</option><option value="17">بزرگ · ۱۷</option></select></div><button class="btn subtle" id="reset-style">بازگشت به پیش‌فرض</button></article>
+        <article class="glass"><h2>نصب مثل برنامه</h2><p class="muted small">پنل را به‌صورت PWA نصب کنید. داده‌های مدیریتی آفلاین ذخیره نمی‌شوند.</p><button class="btn primary" id="install-pwa" hidden>📲 نصب پنل</button><p id="install-help" class="muted small">در Chrome یا Edge از منوی مرورگر گزینهٔ «نصب برنامه» یا «افزودن به صفحه اصلی» را انتخاب کنید.</p></article>
+        <article class="glass"><h2>تنظیمات پلن‌ها</h2><p class="muted small">این مقادیر در تنظیمات واقعی سرور ذخیره می‌شوند.</p><div id="plans" class="stack"></div><button id="save-plans" class="btn primary">ذخیره پلن‌ها</button></article>
+        <article class="glass"><h2>درباره اتصال</h2><p class="muted small">این پنل به API همین Cloudflare Worker متصل است؛ کلید مدیریت به‌صورت Secret در سرور نگهداری می‌شود و نشست کوتاه‌عمر مدیریت با خروج باطل می‌شود.</p><button class="btn danger-outline" id="logout-settings">خروج از مدیریت</button></article>
+      </section>
+      <footer class="footer muted">ESMAIRO Time · Admin</footer>
+    </section>
+  </main>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <dialog id="dialog"><form method="dialog" id="dialog-form"><h3 id="dialog-title"></h3><p id="dialog-text" class="muted"></p><input id="dialog-input" hidden><select id="dialog-select" hidden></select><div class="dialog-actions"><button class="btn subtle" value="cancel">انصراف</button><button class="btn primary" id="dialog-ok" value="ok">تأیید</button></div></form></dialog>
+  <script>window.ESMAIRO_API_BASE='https://esmairo-time.senfib-1373.workers.dev';</script>
+  <script src="admin.js" defer></script>
+</body></html>

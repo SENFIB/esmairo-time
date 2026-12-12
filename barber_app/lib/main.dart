@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:ui' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'app/app_header.dart';
+import 'app/brand_config.dart';
 import 'app/cal_conv.dart';
 import 'app/fmt.dart';
 import 'app/reminders.dart';
@@ -21,6 +23,7 @@ Future<void> main() async {
   kDigitsLang = settings.lang;
   kCalKind = CalConv.kindOf(settings.calendarKey, settings.lang);
   await Reminders.init();
+  unawaited(BrandConfig.instance.load());
   runApp(SettingsScope(settings: settings, child: const BarberApp()));
 }
 
@@ -54,7 +57,9 @@ class BarberApp extends StatelessWidget {
     // تقویم نمایش از انتخاب هدر (یا پیش‌فرض زبان)
     kCalKind = CalConv.kindOf(st.calendarKey, st.lang);
     final dir = st.isRtl ? TextDirection.rtl : TextDirection.ltr;
-    return MaterialApp(
+    return AnimatedBuilder(
+      animation: BrandConfig.instance,
+      builder: (context, _) => MaterialApp(
       debugShowCheckedModeBanner: false,
       navigatorKey: kNavKey,
       title: S(st.lang).t('app_name'),
@@ -99,6 +104,7 @@ class BarberApp extends StatelessWidget {
         );
       },
       home: const _Root(),
+    ),
     );
   }
 }

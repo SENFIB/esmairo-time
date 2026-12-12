@@ -1,0 +1,31 @@
+{
+  "name": "esmairo-time-admin-shell",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Desktop and Android shells for the ESMAIRO online admin panel",
+  "main": "electron/main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "build:windows": "electron-builder --win portable --x64",
+    "cap:sync": "cap sync android"
+  },
+  "dependencies": {
+    "@capacitor/android": "^7.4.3",
+    "@capacitor/core": "^7.4.3"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^7.4.3",
+    "electron": "^35.7.5",
+    "electron-builder": "^26.0.12"
+  },
+  "build": {
+    "appId": "com.esmairo.time.admin",
+    "productName": "Esmairo Time Admin",
+    "directories": { "output": "dist" },
+    "files": ["electron/**/*", "web/**/*", "assets/**/*", "package.json"],
+    "compression": "maximum",
+    "electronLanguages": ["en-US"],
+    "win": { "icon": "../worker/admin/icon.ico", "target": ["portable"] },
+    "portable": { "artifactName": "Esmairo-Time-Admin-${version}-Windows-${arch}.${ext}" }
+  }
+}

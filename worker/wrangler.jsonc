@@ -2,6 +2,11 @@
   "name": "esmairo-time",
   "main": "src/index.js",
   "compatibility_date": "2025-01-01",
+  "assets": {
+    "directory": "./admin",
+    "binding": "ASSETS",
+    "run_worker_first": ["/admin", "/admin/*"]
+  },
   "kv_namespaces": [
     { "binding": "CODES", "id": "b0ee3533ca184fc89ccb12af37104ccc" }
   ],

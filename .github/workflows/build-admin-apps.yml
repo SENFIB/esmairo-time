@@ -1,0 +1,128 @@
+name: Build Admin Apps
+on:
+  workflow_dispatch:
+    inputs:
+      deploy_worker:
+        description: 'Deploy the Worker and admin web panel to the existing Cloudflare account'
+        required: true
+        default: false
+        type: boolean
+  push:
+    paths:
+      - 'worker/admin/**'
+      - 'worker/src/index.js'
+      - 'worker/wrangler.jsonc'
+      - 'admin_shell/**'
+      - 'tools/make_icon.py'
+      - '.github/workflows/build-admin-apps.yml'
+permissions:
+  contents: read
+jobs:
+  admin-windows:
+    if: github.event_name != 'workflow_dispatch' || !inputs.deploy_worker
+    name: Admin Windows
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: admin_shell/package-lock.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Generate admin icon
+        run: |
+          python -m pip install --quiet pillow
+          python tools/make_icon.py windows worker/admin/icon.ico
+          python tools/make_icon.py windows admin_shell/assets/icon.ico
+      - name: Install packages
+        working-directory: admin_shell
+        run: npm ci
+      - name: Bundle full admin interface
+        shell: bash
+        run: cp -R worker/admin/. admin_shell/web/
+      - name: Build portable Windows EXE
+        working-directory: admin_shell
+        run: npm run build:windows
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ESMAIRO-Time-Admin-Windows-x64
+          path: admin_shell/dist/*.exe
+          if-no-files-found: error
+          retention-days: 30
+  admin-android:
+    if: github.event_name != 'workflow_dispatch' || !inputs.deploy_worker
+    name: Admin Android
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: admin_shell/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install Android SDK packages
+        run: |
+          SDKMANAGER="${ANDROID_HOME:-/usr/local/lib/android/sdk}/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then
+            SDKMANAGER="$(command -v sdkmanager)"
+          fi
+          echo "ANDROID_HOME=${ANDROID_HOME:-unset}"
+          "$SDKMANAGER" --licenses >/dev/null
+          "$SDKMANAGER" "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install image tooling
+        run: python -m pip install --quiet pillow
+      - name: Install packages and create Android project
+        working-directory: admin_shell
+        run: |
+          npm ci
+          npx cap add android
+          npx cap sync android
+          python ../tools/make_icon.py android android/app/src/main/res
+      - name: Build Android debug APK
+        id: android-build
+        continue-on-error: true
+        working-directory: admin_shell/android
+        run: set -o pipefail; ./gradlew assembleDebug --stacktrace --info 2>&1 | tee gradle-build.log
+      - name: Upload Android build log
+        if: steps.android-build.outcome == 'failure'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ESMAIRO-Time-Admin-Android-build-log
+          path: admin_shell/android/gradle-build.log
+          retention-days: 7
+      - name: Fail if Android build failed
+        if: steps.android-build.outcome == 'failure'
+        run: exit 1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ESMAIRO-Time-Admin-Android-debug-APK
+          path: admin_shell/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30
+  deploy-admin-worker:
+    name: Deploy existing Cloudflare Worker
+    if: github.event_name == 'workflow_dispatch' && inputs.deploy_worker
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Deploy Worker and admin web assets
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          test -n "$CLOUDFLARE_API_TOKEN" || { echo "Missing CLOUDFLARE_API_TOKEN repository secret"; exit 1; }
+          test -n "$CLOUDFLARE_ACCOUNT_ID" || { echo "Missing CLOUDFLARE_ACCOUNT_ID repository secret"; exit 1; }
+          npx --yes wrangler@4.173.1 deploy --config worker/wrangler.jsonc
