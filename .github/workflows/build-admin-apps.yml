@@ -1,0 +1,79 @@
+name: Build Admin Apps
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'worker/admin/**'
+      - 'worker/src/index.js'
+      - 'worker/wrangler.jsonc'
+      - 'admin_shell/**'
+      - 'tools/make_icon.py'
+      - '.github/workflows/build-admin-apps.yml'
+permissions:
+  contents: read
+jobs:
+  admin-windows:
+    name: Admin Windows
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: admin_shell/package-lock.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Generate admin icon
+        run: |
+          python -m pip install --quiet pillow
+          python tools/make_icon.py windows worker/admin/icon.ico
+          python tools/make_icon.py windows admin_shell/assets/icon.ico
+      - name: Install packages
+        working-directory: admin_shell
+        run: npm ci
+      - name: Build portable Windows EXE
+        working-directory: admin_shell
+        run: npm run build:windows
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ESMAIRO-Time-Admin-Windows-x64
+          path: admin_shell/dist/*.exe
+          if-no-files-found: error
+          retention-days: 30
+  admin-android:
+    name: Admin Android
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: admin_shell/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install image tooling
+        run: python -m pip install --quiet pillow
+      - name: Install packages and create Android project
+        working-directory: admin_shell
+        run: |
+          npm ci
+          npx cap add android
+          npx cap sync android
+          python ../tools/make_icon.py android android/app/src/main/res
+      - name: Build Android debug APK
+        working-directory: admin_shell/android
+        run: ./gradlew assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ESMAIRO-Time-Admin-Android-debug-APK
+          path: admin_shell/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30

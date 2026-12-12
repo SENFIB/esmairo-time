@@ -1,0 +1,14 @@
+{
+  "appId": "com.esmairo.time.admin",
+  "appName": "ESMAIRO Time Admin",
+  "webDir": "web",
+  "server": {
+    "url": "https://esmairo-time.senfib-1373.workers.dev/admin/",
+    "cleartext": false,
+    "androidScheme": "https",
+    "allowNavigation": ["esmairo-time.senfib-1373.workers.dev"]
+  },
+  "android": {
+    "allowMixedContent": false
+  }
+}

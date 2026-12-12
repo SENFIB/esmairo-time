@@ -1,11 +1,14 @@
 import 'package:barber_core/barber_core.dart';
+import 'brand_config.dart';
 
 class S {
   S(this.lang);
   final String lang;
 
   String t(String key, [Map<String, Object?>? args]) {
-    var r = _m[lang]?[key] ?? _m['en']![key] ?? key;
+    var r = key == 'app_name'
+        ? BrandConfig.instance.brand(lang, _m[lang]?['app_name'] ?? 'ESMAIRO')
+        : _m[lang]?[key] ?? _m['en']![key] ?? key;
     if (args != null) {
       args.forEach((k, v) => r = r.replaceAll('{$k}', '$v'));
     }

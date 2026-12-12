@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'brand_config.dart';
 
 /// نام نمایشی برنامه
 const String kAppName = 'ESMAIRO';
@@ -12,26 +13,22 @@ const LinearGradient kBrandGradient = LinearGradient(
 
 /// اسم برنامه به سه زبان
 String appNameFor(String lang) {
-  switch (lang) {
-    case 'fa':
-      return 'اِسمایرو';
-    case 'ar':
-      return 'إسمايرو';
-    default:
-      return kAppName;
-  }
+  final fallback = switch (lang) {
+    'fa' => 'اِسمایرو',
+    'ar' => 'إسمايرو',
+    _ => kAppName,
+  };
+  return BrandConfig.instance.brand(lang, fallback);
 }
 
 /// خط «توسعه‌دهنده» به سه زبان
 String developerLine(String lang) {
-  switch (lang) {
-    case 'en':
-      return 'Developer: Esmaeil';
-    case 'ar':
-      return 'المطوّر: إسماعيل';
-    default:
-      return 'توسعه‌دهنده: اسماعیل';
-  }
+  final fallback = switch (lang) {
+    'en' => 'Developer: Esmaeil',
+    'ar' => 'المطوّر: إسماعيل',
+    _ => 'توسعه‌دهنده: اسماعیل',
+  };
+  return BrandConfig.instance.power(lang, fallback);
 }
 
 /// لوگوی خودت (barber_app/assets/logo.png)

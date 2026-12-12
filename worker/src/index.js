@@ -1,4 +1,4 @@
-import { DAY, json, norm, okDevice, body, getRec, putRec, check, forward, newCode, err_, errOut, nowIso_ } from './util.js';
+import { DAY, json, norm, okDevice, body, getRec, putRec, check, forward, newCode, err_, errOut, nowIso_, hashPassword_, newSalt_, checkPassword_ } from './util.js';
 import { runManager, runCustomer, buildReg, getReg, runSearch } from './routes.js';
 import { PAY_PLANS, issueNew, renewShop, payCreate, payMail, payStatus, paySubmit, payIssue } from './pay.js';
 import { tickJob, nightlyJob } from './jobs.js';
@@ -9,6 +9,38 @@ const PLAN_DEF = {
   basic: { staff: 2, shifts: 2, usdt: 1.49, irt: 199000, fa: 'پایه', en: 'Basic', ar: 'أساسية' },
   pro: { staff: 15, shifts: 3, usdt: 3.99, irt: 499000, fa: 'حرفه‌ای', en: 'Pro', ar: 'احترافية' }
 };
+const ADMIN_SESSION_TTL = 8 * 60 * 60;
+const hex_ = (buf) => Array.from(new Uint8Array(buf), (x) => x.toString(16).padStart(2, '0')).join('');
+async function digest_(text) { return hex_(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))); }
+async function adminAllowed_(req, env) {
+  if (!env.ADMIN_KEY) return false;
+  if (req.headers.get('x-admin') === env.ADMIN_KEY) return true; // compatibility for the existing Flutter admin
+  const h = req.headers.get('authorization') || '', m = /^Bearer\s+([A-Za-z0-9_-]{32,})$/.exec(h);
+  if (!m) return false;
+  const k = 'admin_session:' + await digest_(m[1]);
+  const exp = Number(await env.CODES.get(k));
+  if (!exp || exp <= Date.now()) { if (exp) await env.CODES.delete(k); return false; }
+  return true;
+}
+async function adminCodes_(env) {
+  const out = []; let cursor;
+  do {
+    const l = await env.CODES.list({ cursor });
+    for (const k of l.keys) {
+      if (k.metadata && k.metadata.k === 'owner') {
+        const r = await getRec(env, k.name, true);
+        if (r && r.kind === 'owner') out.push({ code: k.name, plan: r.plan || '', name: r.name || '', shop_id: r.shop || '', created: r.created || 0, used: !!r.device, used_at: r.act || 0, off: !!r.off });
+      }
+    }
+    cursor = l.list_complete ? undefined : l.cursor;
+  } while (cursor);
+  if (out.some(x => x.shop_id)) {
+    const r = await env.DB.prepare('SELECT shop_id,name FROM Shops').all();
+    const names = new Map(r.results.map(x => [String(x.shop_id), String(x.name || '')]));
+    for (const x of out) x.name = names.get(x.shop_id) || x.name;
+  }
+  return out.sort((a, b) => b.created - a.created);
+}
 function daysOf(v, def) {
   const n = Math.floor(Number(v) || def);
   return Math.min(MAX_DAYS, Math.max(1, n));
@@ -142,6 +174,10 @@ export default {
       if (!b || typeof b !== 'object') return json({ ok: false, error: 'BAD_REQUEST' });
       return json(await runCustomer(env, b, String(req.headers.get('x-b') || '')));
     }
+    if (p === '/config' && req.method === 'GET') {
+      const cfg = await cfgNow(env);
+      return json({ ok: true, config: { brand: cfg.brand_fa || '', brandEn: cfg.brand_en || '', brandAr: cfg.brand_ar || '', power: cfg.power_fa || '', powerEn: cfg.power_en || '', powerAr: cfg.power_ar || '', contact: cfg.brand_contact || '', site: cfg.brand_site || '' } });
+    }
     if (p === '/pay' && req.method === 'POST') {
       const b = await body(req);
       try {
@@ -156,16 +192,82 @@ export default {
         return json({ ok: true, data: data });
       } catch (e) { return json(errOut(e)); }
     }
+    if ((p === '/admin' || p === '/admin/') && req.method === 'GET') {
+      if (!env.ASSETS) return json({ ok: false, error: 'ADMIN_ASSETS_NOT_CONFIGURED' }, 503);
+      return env.ASSETS.fetch(new Request(new URL('/', req.url), req));
+    }
+    if (p.startsWith('/admin/') && req.method === 'GET') {
+      if (!env.ASSETS) return json({ ok: false, error: 'ADMIN_ASSETS_NOT_CONFIGURED' }, 503);
+      return env.ASSETS.fetch(req);
+    }
+    if (p === '/admin/auth' && req.method === 'POST') {
+      if (!env.ADMIN_KEY) return json({ ok: false, error: 'ADMIN_NOT_CONFIGURED' }, 503);
+      const ip = req.headers.get('CF-Connecting-IP') || 'unknown';
+      const rateKey = 'admin_login_rate:' + await digest_(ip);
+      const attempts = Number(await env.CODES.get(rateKey)) || 0;
+      if (attempts >= 10) return json({ ok: false, error: 'RATE_LIMITED' }, 429);
+      const b = await body(req);
+      if (typeof b.key !== 'string' || b.key.length > 512 || b.key !== env.ADMIN_KEY) {
+        await env.CODES.put(rateKey, String(attempts + 1), { expirationTtl: 600 });
+        return json({ ok: false, error: 'BAD_ADMIN_KEY' }, 401);
+      }
+      await env.CODES.delete(rateKey);
+      const token = hex_(crypto.getRandomValues(new Uint8Array(32)));
+      const exp = Date.now() + ADMIN_SESSION_TTL * 1000;
+      await env.CODES.put('admin_session:' + await digest_(token), String(exp), { expirationTtl: ADMIN_SESSION_TTL });
+      return json({ ok: true, token, expires_at: exp });
+    }
+    if (p === '/admin/logout' && req.method === 'POST') {
+      const h = req.headers.get('authorization') || '', m = /^Bearer\s+([A-Za-z0-9_-]{32,})$/.exec(h);
+      if (m) await env.CODES.delete('admin_session:' + await digest_(m[1]));
+      return json({ ok: true });
+    }
     if (p.startsWith('/admin/')) {
-      if (!env.ADMIN_KEY || req.headers.get('x-admin') !== env.ADMIN_KEY) return json({ ok: false, error: 'FORBIDDEN' }, 403);
+      if (req.method !== 'POST') return json({ ok: false, error: 'METHOD_NOT_ALLOWED' }, 405);
+      if (!(await adminAllowed_(req, env))) return json({ ok: false, error: 'FORBIDDEN' }, 403);
       const b = await body(req);
       try {
         if (p === '/admin/new') {
           const plan = String(b.plan || 'basic');
           if (NEW_PLANS.indexOf(plan) === -1) return json({ ok: false, error: 'BAD_PLAN' });
-          const r = await issueNew(env, { plan: plan, days: daysOf(b.days, 30), name: b.name, phone: b.phone, note: b.note });
+          const count = Math.floor(Number(b.count || 1));
+          if (!Number.isInteger(count) || count < 1 || count > 100) return json({ ok: false, error: 'BAD_COUNT' });
+          const created = [];
+          for (let i = 0; i < count; i++) created.push(await issueNew(env, { plan: plan, days: daysOf(b.days, 30), name: b.name, phone: b.phone, note: b.note }));
           ctx.waitUntil(buildReg(env).catch(() => {}));
-          return json({ ok: true, code: r.owner, pub: r.pub, shop_id: r.shopId });
+          return json({ ok: true, codes: created.map((r) => r.owner), items: created.map((r) => ({ code: r.owner, pub: r.pub, shop_id: r.shopId })) });
+        }
+        if (p === '/admin/adjust') {
+          const code = await codeOf(env, b), rec = code && await getRec(env, code, true);
+          if (!rec || rec.kind !== 'owner' || !rec.shop) return json({ ok: false, error: 'BAD_CODE' });
+          const n = Number(b.days), mode = String(b.mode || 'set');
+          if (!Number.isInteger(n) || n < (mode === 'add' ? -36500 : 0) || n > 36500 || !['add','set'].includes(mode)) return json({ ok: false, error: 'BAD_VALUE' });
+          const shop = await env.DB.prepare('SELECT expires_at FROM Shops WHERE shop_id=?').bind(rec.shop).first();
+          if (!shop) return json({ ok: false, error: 'NOT_FOUND' });
+          const now = Date.now(), current = Date.parse(shop.expires_at || '');
+          const base = mode === 'set' ? now : (Number.isFinite(current) && current > now ? current : now);
+          const expiry = new Date(Math.max(0, base + n * DAY)).toISOString();
+          await env.DB.prepare('UPDATE Shops SET expires_at=?,status=? WHERE shop_id=?').bind(expiry, rec.off ? 'deactive' : 'active', rec.shop).run();
+          ctx.waitUntil(buildReg(env).catch(() => {}));
+          return json({ ok: true, expires_at: expiry });
+        }
+        if (p === '/admin/codes') return json({ ok: true, items: await adminCodes_(env) });
+        if (p === '/admin/accounts') {
+          const code = await codeOf(env, b), rec = code && await getRec(env, code, true);
+          if (!rec || rec.kind !== 'owner' || !rec.shop) return json({ ok: false, error: 'BAD_CODE' });
+          const r = await env.DB.prepare('SELECT manager_id,shop_id,username,role,staff_id,created_at FROM Managers WHERE shop_id=? ORDER BY created_at').bind(rec.shop).all();
+          return json({ ok: true, items: r.results });
+        }
+        if (p === '/admin/reset_pass') {
+          const code = await codeOf(env, b), rec = code && await getRec(env, code, true);
+          if (!rec || rec.kind !== 'owner' || !rec.shop) return json({ ok: false, error: 'BAD_CODE' });
+          const managerId = String(b.manager_id || '');
+          const m = await env.DB.prepare('SELECT manager_id,shop_id FROM Managers WHERE manager_id=? AND shop_id=?').bind(managerId, rec.shop).first();
+          if (!m) return json({ ok: false, error: 'NOT_FOUND' });
+          checkPassword_(b.password);
+          const salt = newSalt_(), hash = hashPassword_(String(b.password), salt);
+          await env.DB.prepare('UPDATE Managers SET password_hash=?,salt=?,token=\'\' WHERE manager_id=? AND shop_id=?').bind(hash, salt, managerId, rec.shop).run();
+          return json({ ok: true });
         }
         if (p === '/admin/extend' || p === '/admin/unlimited') {
           const code = await codeOf(env, b), rec = code && (await getRec(env, code, true));
@@ -231,6 +333,22 @@ export default {
           ctx.waitUntil(buildReg(env).catch(() => {}));
           return json({ ok: true });
         }
+        if (p === '/admin/brand_get') {
+          const cfg = await cfgNow(env);
+          return json({ ok: true, config: { brand_fa: cfg.brand_fa || '', brand_en: cfg.brand_en || '', brand_ar: cfg.brand_ar || '', power_fa: cfg.power_fa || '', power_en: cfg.power_en || '', power_ar: cfg.power_ar || '', contact: cfg.brand_contact || '', site: cfg.brand_site || '' } });
+        }
+        if (p === '/admin/brand_set') {
+          const fields = { brand_fa: 30, brand_en: 30, brand_ar: 30, power_fa: 80, power_en: 80, power_ar: 80, contact: 300, site: 200 };
+          for (const [field, max] of Object.entries(fields)) {
+            if (b[field] === undefined) continue;
+            const value = String(b[field]).replace(/[\u0000-\u001f]/g, ' ').trim();
+            if (value.length > max) return json({ ok: false, error: 'BAD_VALUE' });
+            if (field === 'site' && value) { let u; try { u = new URL(value); } catch (_) { return json({ ok: false, error: 'BAD_VALUE' }); } if (u.protocol !== 'https:' || !u.hostname) return json({ ok: false, error: 'BAD_VALUE' }); }
+            const key = field === 'contact' ? 'brand_contact' : field === 'site' ? 'brand_site' : field;
+            await setCfg_(env, key, value);
+          }
+          return json({ ok: true, config: (await cfgNow(env)) });
+        }
         if (p === '/admin/plans_get') return json({ ok: true, plans: await planInfo(env) });
         if (p === '/admin/plans_set') {
           const plan = String(b.plan || '');
@@ -256,7 +374,7 @@ export default {
           return json({ ok: true, plans: await planInfo(env) });
         }
         if (p === '/admin/pay_list') {
-          const r = await env.DB.prepare("SELECT pay_id,plan,months,amount,status,txid,shop_name,phone,error,created_at FROM Payments WHERE kind='order' AND status IN ('review','pending','paid') ORDER BY created_at DESC LIMIT 50").all();
+          const r = await env.DB.prepare("SELECT pay_id,plan,months,amount,currency,method,status,txid,shop_name,phone,error,created_at,expires_at,paid_at FROM Payments WHERE kind='order' ORDER BY created_at DESC LIMIT 100").all();
           return json({ ok: true, items: r.results });
         }
         if (p === '/admin/mail_list') {

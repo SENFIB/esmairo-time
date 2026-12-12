@@ -3,10 +3,10 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
+import 'package:url_launcher/url_launcher.dart';
+import '../../app/brand_config.dart';
+import '../../app/config.dart';
 import '../../app/widgets.dart';
-
-/// آدرس Worker (بعداً با دامنه خودت عوض می‌شود)
-const String kGateUrl = 'https://esmairo-time.senfib-1373.workers.dev';
 
 class GateException implements Exception {
   final String code;
@@ -329,6 +329,22 @@ class _GateCodePageState extends State<GateCodePage> {
                     _go();
                   },
                 ),
+                if (BrandConfig.instance.contact.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  Text(BrandConfig.instance.contact,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(fontSize: 12.5)),
+                ],
+                if (Uri.tryParse(BrandConfig.instance.site)?.scheme == 'https')
+                  TextButton.icon(
+                    onPressed: () => launchUrl(
+                      Uri.parse(BrandConfig.instance.site),
+                      mode: LaunchMode.externalApplication,
+                    ),
+                    icon: const Icon(Icons.language_rounded),
+                    label: Text(BrandConfig.instance.site,
+                        textDirection: TextDirection.ltr),
+                  ),
               ],
             ),
           ),

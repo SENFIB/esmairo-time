@@ -9,3 +9,4 @@ windows/
 ios/
 *.iml
 .idea/
+worker/.wrangler/
