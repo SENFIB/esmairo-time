@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:barber_core/barber_core.dart';
 
 import '../../app/config.dart';
@@ -182,8 +184,18 @@ class PayApi {
 }
 
 DateTime? _planAt;
+Timer? _planRefreshTimer;
 
-/// تنظیم پلن‌ها را از سرور می‌گیرد (حداکثر هر ۲ دقیقه یک بار) و روی برنامه اعمال می‌کند.
+/// Fetch plan configuration at startup and keep it refreshed while the app is open.
+void startPlanInfoRefresh(AppSettings st) {
+  unawaited(loadPlanInfo(st));
+  _planRefreshTimer ??= Timer.periodic(
+    const Duration(minutes: 1),
+    (_) => unawaited(loadPlanInfo(st)),
+  );
+}
+
+/// تنظیم پلن‌ها را از سرور می‌گیرد و روی برنامه اعمال می‌کند.
 /// اگر سرور در دسترس نباشد، مقدارهای پیش‌فرض می‌مانند.
 Future<void> loadPlanInfo(AppSettings st) async {
   final last = _planAt;

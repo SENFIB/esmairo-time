@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+
 // ===== تنظیم قیمت‌ها و پلن‌ها =====
 // ظرفیت، شیفت، قیمت و اسم پایه و حرفه‌ای از سرور (اپ ادمین) گرفته می‌شود و روی این مقدارها می‌نشیند.
 // مقدارهای زیر فقط پیش‌فرض هستند (وقتی سرور در دسترس نیست).
@@ -20,6 +22,9 @@ class PlanOverride {
 }
 
 final Map<String, PlanOverride> _overrides = <String, PlanOverride>{};
+
+/// Rebuilds active app screens whenever server-controlled plan values change.
+final ValueNotifier<int> planInfoRevision = ValueNotifier<int>(0);
 
 int? _toInt(dynamic v) {
   if (v is num) return v.toInt();
@@ -53,6 +58,7 @@ void applyPlanInfo(Map<String, dynamic> data) {
       names: names,
     );
   }
+  planInfoRevision.value++;
 }
 
 /// اسمی که ادمین برای پلن گذاشته (اگر نگذاشته باشد null)

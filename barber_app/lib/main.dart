@@ -7,6 +7,7 @@ import 'app/brand_config.dart';
 import 'app/cal_conv.dart';
 import 'app/fmt.dart';
 import 'app/reminders.dart';
+import 'app/plans_config.dart';
 import 'app/settings.dart';
 import 'app/strings.dart';
 import 'app/theme.dart';
@@ -14,6 +15,7 @@ import 'app/version_gate.dart';
 import 'features/customer/customer_home.dart';
 import 'features/legal/privacy_gate.dart';
 import 'features/manager/manager_entry.dart';
+import 'features/shop/pay_api.dart' show startPlanInfoRefresh;
 import 'features/onboarding/language_page.dart';
 import 'features/onboarding/role_page.dart';
 
@@ -24,6 +26,7 @@ Future<void> main() async {
   kCalKind = CalConv.kindOf(settings.calendarKey, settings.lang);
   await Reminders.init();
   unawaited(BrandConfig.instance.load());
+  startPlanInfoRefresh(settings);
   runApp(SettingsScope(settings: settings, child: const BarberApp()));
 }
 
@@ -58,7 +61,7 @@ class BarberApp extends StatelessWidget {
     kCalKind = CalConv.kindOf(st.calendarKey, st.lang);
     final dir = st.isRtl ? TextDirection.rtl : TextDirection.ltr;
     return AnimatedBuilder(
-      animation: BrandConfig.instance,
+      animation: Listenable.merge([BrandConfig.instance, planInfoRevision]),
       builder: (context, _) => MaterialApp(
       debugShowCheckedModeBanner: false,
       navigatorKey: kNavKey,
