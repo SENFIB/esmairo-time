@@ -19,6 +19,7 @@ permissions:
   contents: read
 jobs:
   admin-windows:
+    if: github.event_name != 'workflow_dispatch' || !inputs.deploy_worker
     name: Admin Windows
     runs-on: windows-latest
     steps:
@@ -52,6 +53,7 @@ jobs:
           if-no-files-found: error
           retention-days: 30
   admin-android:
+    if: github.event_name != 'workflow_dispatch' || !inputs.deploy_worker
     name: Admin Android
     runs-on: ubuntu-latest
     steps:
