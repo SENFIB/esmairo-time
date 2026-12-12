@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'dart:io';
 import 'package:barber_core/barber_core.dart';
 import 'package:flutter/material.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../app/brand.dart';
+import '../../app/brand_config.dart';
 import '../../app/config.dart';
 import '../../app/fmt.dart';
 import '../../app/settings.dart';
@@ -42,6 +44,7 @@ class _SettingsPageState extends State<SettingsPage> {
     PackageInfo.fromPlatform().then((p) {
       if (mounted) setState(() => _version = p.version);
     });
+    unawaited(BrandConfig.instance.load());
     _loadCustomer();
   }
 

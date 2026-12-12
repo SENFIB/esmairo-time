@@ -187,7 +187,7 @@ DateTime? _planAt;
 /// اگر سرور در دسترس نباشد، مقدارهای پیش‌فرض می‌مانند.
 Future<void> loadPlanInfo(AppSettings st) async {
   final last = _planAt;
-  if (last != null && DateTime.now().difference(last).inSeconds < 120) return;
+  if (last != null && DateTime.now().difference(last).inSeconds < 15) return;
   try {
     applyPlanInfo(await PayApi(st).planInfo());
     _planAt = DateTime.now();

@@ -119,13 +119,19 @@ async function adminList(env) {
     }
     if (stm.length) { await env.DB.batch(stm); byCode = await readShops(); }
   }
-  return owners.map((o) => {
+  return Promise.all(owners.map(async (o) => {
     const s = byCode[o.code];
+    const rec = await getRec(env, o.code, true);
+    let payment = rec && rec.payment ? rec.payment : null;
+    if (s && !payment) {
+      const paid = await env.DB.prepare("SELECT method,amount,currency,txid,paid_at,phone FROM Payments WHERE license_key=? AND status='paid' ORDER BY paid_at DESC LIMIT 1").bind(o.code).first();
+      if (paid) payment = paid;
+    }
     return {
       code: o.code, shop_id: s ? s.shop_id : '', name: s ? s.name : (o.m.n || ''), plan: s ? s.plan : (o.m.p || ''),
-      expires_at: s ? (s.expires_at || '') : '', status: s ? s.status : '', off: !!o.m.off, dev: !!o.m.dev, created: o.m.at || 0
+      expires_at: s ? (s.expires_at || '') : '', status: s ? s.status : '', off: !!(rec && rec.off) || !!o.m.off, dev: !!o.m.dev, created: o.m.at || 0, payment: payment || {}
     };
-  });
+  }));
 }
 export default {
   async fetch(req, env, ctx) {
@@ -238,7 +244,17 @@ export default {
           const count = Math.floor(Number(b.count || 1));
           if (!Number.isInteger(count) || count < 1 || count > 100) return json({ ok: false, error: 'BAD_COUNT' });
           const created = [];
-          for (let i = 0; i < count; i++) created.push(await issueNew(env, { plan: plan, days: daysOf(b.days, 30), name: b.name, phone: b.phone, note: b.note }));
+          const cardLast4 = String(b.card_last4 || '').replace(/\D/g, '').slice(0, 4);
+          const payment = { method: String(b.payment_method || '').slice(0, 30), reference: String(b.payment_reference || '').slice(0, 180), amount: String(b.payment_amount || '').slice(0, 40), phone: String(b.phone || '').slice(0, 40), card_last4: cardLast4, note: String(b.payment_note || '').slice(0, 300), recorded_at: nowIso_() };
+          for (let i = 0; i < count; i++) {
+            const item = await issueNew(env, { plan: plan, days: daysOf(b.days, 30), name: b.name, phone: b.phone, note: b.note });
+            if (Object.values(payment).some((v) => v && v !== payment.recorded_at)) {
+              const rec = await getRec(env, item.owner, true);
+              rec.payment = payment;
+              await putRec(env, item.owner, rec);
+            }
+            created.push(item);
+          }
           ctx.waitUntil(buildReg(env).catch(() => {}));
           return json({ ok: true, codes: created.map((r) => r.owner), items: created.map((r) => ({ code: r.owner, pub: r.pub, shop_id: r.shopId })) });
         }
