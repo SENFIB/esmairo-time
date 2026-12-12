@@ -12,15 +12,23 @@ const PLAN_DEF = {
 const ADMIN_SESSION_TTL = 8 * 60 * 60;
 const hex_ = (buf) => Array.from(new Uint8Array(buf), (x) => x.toString(16).padStart(2, '0')).join('');
 async function digest_(text) { return hex_(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))); }
+async function adminSession_(env, exp, nonce, signature) {
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(env.ADMIN_KEY), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign', 'verify']);
+  const payload = `${exp}.${nonce}`;
+  if (signature) {
+    const sig = Uint8Array.from(signature.match(/.{2}/g) || [], (b) => parseInt(b, 16));
+    return crypto.subtle.verify('HMAC', key, sig, new TextEncoder().encode(payload));
+  }
+  return hex_(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(payload)));
+}
 async function adminAllowed_(req, env) {
   if (!env.ADMIN_KEY) return false;
   if (req.headers.get('x-admin') === env.ADMIN_KEY) return true; // compatibility for the existing Flutter admin
-  const h = req.headers.get('authorization') || '', m = /^Bearer\s+([A-Za-z0-9_-]{32,})$/.exec(h);
+  const h = req.headers.get('authorization') || '', m = /^Bearer\s+(\d{13})\.([a-f0-9]{32})\.([a-f0-9]{64})$/i.exec(h);
   if (!m) return false;
-  const k = 'admin_session:' + await digest_(m[1]);
-  const exp = Number(await env.CODES.get(k));
-  if (!exp || exp <= Date.now()) { if (exp) await env.CODES.delete(k); return false; }
-  return true;
+  const exp = Number(m[1]);
+  if (exp <= Date.now() || exp > Date.now() + ADMIN_SESSION_TTL * 1000 + 30_000) return false;
+  try { return await adminSession_(env, m[1], m[2], m[3]); } catch { return false; }
 }
 async function adminCodes_(env) {
   const out = []; let cursor;
@@ -212,16 +220,13 @@ export default {
         return json({ ok: false, error: 'BAD_ADMIN_KEY' }, 401);
       }
       await env.CODES.delete(rateKey);
-      const token = hex_(crypto.getRandomValues(new Uint8Array(32)));
       const exp = Date.now() + ADMIN_SESSION_TTL * 1000;
-      await env.CODES.put('admin_session:' + await digest_(token), String(exp), { expirationTtl: ADMIN_SESSION_TTL });
+      const nonce = hex_(crypto.getRandomValues(new Uint8Array(16)));
+      const signature = await adminSession_(env, exp, nonce);
+      const token = `${exp}.${nonce}.${signature}`;
       return json({ ok: true, token, expires_at: exp });
     }
-    if (p === '/admin/logout' && req.method === 'POST') {
-      const h = req.headers.get('authorization') || '', m = /^Bearer\s+([A-Za-z0-9_-]{32,})$/.exec(h);
-      if (m) await env.CODES.delete('admin_session:' + await digest_(m[1]));
-      return json({ ok: true });
-    }
+    if (p === '/admin/logout' && req.method === 'POST') return json({ ok: true });
     if (p.startsWith('/admin/')) {
       if (req.method !== 'POST') return json({ ok: false, error: 'METHOD_NOT_ALLOWED' }, 405);
       if (!(await adminAllowed_(req, env))) return json({ ok: false, error: 'FORBIDDEN' }, 403);
