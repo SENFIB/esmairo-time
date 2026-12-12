@@ -56,6 +56,9 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - name: Install Android SDK packages
+        run: sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -70,7 +73,7 @@ jobs:
           python ../tools/make_icon.py android android/app/src/main/res
       - name: Build Android debug APK
         working-directory: admin_shell/android
-        run: ./gradlew assembleDebug
+        run: ./gradlew assembleDebug --stacktrace
       - uses: actions/upload-artifact@v4
         with:
           name: ESMAIRO-Time-Admin-Android-debug-APK
