@@ -11,6 +11,7 @@ import '../../app/theme.dart';
 import '../../app/widgets.dart';
 import 'buy_page.dart';
 import 'pay_api.dart';
+import '../shop/pay_api.dart' show loadPlanInfo;
 import 'pay_page.dart';
 import 'renew_page.dart';
 import 'shop_api.dart';

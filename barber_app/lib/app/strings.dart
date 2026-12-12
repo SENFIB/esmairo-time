@@ -1,5 +1,14 @@
 import 'package:barber_core/barber_core.dart';
 import 'brand_config.dart';
+import 'fmt.dart';
+
+String _localizedArg(Object? value, String lang) {
+  final text = '$value';
+  if (value is num || RegExp(r'^-?\d+(?:[.,]\d+)?$').hasMatch(text)) {
+    return localDigits(text, lang);
+  }
+  return text;
+}
 
 class S {
   S(this.lang);
@@ -9,8 +18,11 @@ class S {
     var r = key == 'app_name'
         ? BrandConfig.instance.brand(lang, _m[lang]?['app_name'] ?? 'ESMAIRO')
         : _m[lang]?[key] ?? _m['en']![key] ?? key;
+    // رقم‌های ثابتِ متن به زبان فعلی تبدیل می‌شوند؛ مقدارهای عددیِ پارامترها
+    // هم محلی می‌شوند، اما ایمیل، شناسه و کدهای ترکیبی دست‌نخورده می‌مانند.
+    r = localDigits(r, lang);
     if (args != null) {
-      args.forEach((k, v) => r = r.replaceAll('{$k}', '$v'));
+      args.forEach((k, v) => r = r.replaceAll('{$k}', _localizedArg(v, lang)));
     }
     return r;
   }

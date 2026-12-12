@@ -254,7 +254,8 @@ class _PayPageState extends State<PayPage> {
         ),
       );
 
-  Widget _copyRow(String label, String value, {bool big = false}) {
+  Widget _copyRow(String label, String value,
+      {bool big = false, String? copyValue}) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -274,7 +275,7 @@ class _PayPageState extends State<PayPage> {
             ),
             IconButton(
               icon: const Icon(Icons.copy_rounded),
-              onPressed: () => _copy(value),
+              onPressed: () => _copy(copyValue ?? value),
             ),
           ],
         ),
@@ -442,7 +443,8 @@ class _PayPageState extends State<PayPage> {
         const SizedBox(height: 4),
         Text(t.t('send_exact'), style: TextStyle(color: muted(context))),
         const SizedBox(height: 14),
-        _copyRow(t.t('amount'), o.amountText, big: true),
+        _copyRow(t.t('amount'), lDigits(o.amountText, _lang),
+            big: true, copyValue: o.amountText),
         const Divider(height: 24),
         _copyRow(t.t('address'), o.address),
         const SizedBox(height: 12),

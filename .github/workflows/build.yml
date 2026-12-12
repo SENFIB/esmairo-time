@@ -43,25 +43,6 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Download Vazirmatn font
-        run: |
-          mkdir -p assets/fonts
-          for w in Light Regular Medium SemiBold Bold; do
-            ok=0
-            for url in \
-              "https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/fonts/ttf/Vazirmatn-$w.ttf" \
-              "https://raw.githubusercontent.com/rastikerdar/vazirmatn/v33.003/fonts/ttf/Vazirmatn-$w.ttf" \
-              "https://raw.githubusercontent.com/rastikerdar/vazirmatn/master/fonts/ttf/Vazirmatn-$w.ttf"; do
-              curl -fsSL --retry 3 "$url" -o "assets/fonts/Vazirmatn-$w.ttf" || continue
-              size=$(wc -c < "assets/fonts/Vazirmatn-$w.ttf")
-              if [ "$size" -gt 50000 ]; then ok=1; break; fi
-            done
-            if [ "$ok" != "1" ]; then
-              echo "font download failed: $w"
-              exit 1
-            fi
-          done
-          ls -l assets/fonts
       - name: Signing key (created once, then reused)
         run: |
           if [ ! -f ../keystore/esmairo.jks ]; then
@@ -166,25 +147,6 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Download Vazirmatn font
-        run: |
-          mkdir -p assets/fonts
-          for w in Light Regular Medium SemiBold Bold; do
-            ok=0
-            for url in \
-              "https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/fonts/ttf/Vazirmatn-$w.ttf" \
-              "https://raw.githubusercontent.com/rastikerdar/vazirmatn/v33.003/fonts/ttf/Vazirmatn-$w.ttf" \
-              "https://raw.githubusercontent.com/rastikerdar/vazirmatn/master/fonts/ttf/Vazirmatn-$w.ttf"; do
-              curl -fsSL --retry 3 "$url" -o "assets/fonts/Vazirmatn-$w.ttf" || continue
-              size=$(wc -c < "assets/fonts/Vazirmatn-$w.ttf")
-              if [ "$size" -gt 50000 ]; then ok=1; break; fi
-            done
-            if [ "$ok" != "1" ]; then
-              echo "font download failed: $w"
-              exit 1
-            fi
-          done
-          ls -l assets/fonts
       - name: Generate Windows project
         run: |
           flutter create --org com.barberapp --project-name barber_app --platforms=windows ../_gen
