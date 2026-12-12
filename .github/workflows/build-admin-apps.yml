@@ -1,12 +1,6 @@
 name: Build Admin Apps
 on:
   workflow_dispatch:
-    inputs:
-      deploy_worker:
-        description: 'Deploy the Worker and admin web panel to the existing Cloudflare account'
-        required: true
-        default: false
-        type: boolean
   push:
     paths:
       - 'worker/admin/**'
@@ -19,7 +13,7 @@ permissions:
   contents: read
 jobs:
   admin-windows:
-    if: github.event_name != 'workflow_dispatch' || !inputs.deploy_worker
+    if: github.event_name != 'workflow_dispatch'
     name: Admin Windows
     runs-on: windows-latest
     steps:
@@ -53,7 +47,7 @@ jobs:
           if-no-files-found: error
           retention-days: 30
   admin-android:
-    if: github.event_name != 'workflow_dispatch' || !inputs.deploy_worker
+    if: github.event_name != 'workflow_dispatch'
     name: Admin Android
     runs-on: ubuntu-latest
     steps:
@@ -111,7 +105,7 @@ jobs:
           retention-days: 30
   deploy-admin-worker:
     name: Deploy existing Cloudflare Worker
-    if: github.event_name == 'workflow_dispatch' && inputs.deploy_worker
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

@@ -37,9 +37,9 @@ npx wrangler deploy --config worker/wrangler.jsonc
 1. در Cloudflare، برای همان حسابی که Worker `esmairo-time` در آن قرار دارد، یک API Token بسازید که دست‌کم مجوز **Account → Workers Scripts → Edit** داشته باشد. اگر Wrangler مجوز تشخیص حساب را خواست، **Account → Account Settings → Read** را هم اضافه کنید. توکن باید محدود به همان حساب باشد.
 2. شناسه‌ی حساب Cloudflare را از داشبورد همان حساب بردارید.
 3. در مخزن GitHub به **Settings → Secrets and variables → Actions → New repository secret** بروید و دو Secret بسازید: `CLOUDFLARE_API_TOKEN` (مقدار توکن) و `CLOUDFLARE_ACCOUNT_ID` (شناسه‌ی حساب). این مقادیر را در کد، Issues یا چت قرار ندهید.
-4. در **Actions → Build Admin Apps → Run workflow**، شاخه‌ی فعال را انتخاب کنید و گزینه‌ی **Deploy the Worker and admin web panel…** را روی `true` بگذارید. بعد از موفقیت، پنل وب روی همان Worker در مسیر `/admin/` در دسترس است.
+4. در **Actions → Build Admin Apps → Run workflow**، شاخه‌ی فعال را انتخاب و اجرا کنید. اجرای دستی این گردش‌کار فقط Worker را منتشر می‌کند؛ اجرای ساخت اپ‌ها با push همچنان فقط EXE و APK را می‌سازد. بعد از موفقیت، پنل وب روی همان Worker در مسیر `/admin/` در دسترس است.
 
-انتشار فقط وقتی اجرا می‌شود که این گزینه را خودت فعال کنی؛ اجرای عادی ساخت اپ‌ها Worker را deploy نمی‌کند. از تنظیمات موجود `worker/wrangler.jsonc` و منابع متصل به همین Worker استفاده می‌کند؛ هیچ Worker یا حساب تازه‌ای نمی‌سازد.
+انتشار خودکار با push انجام نمی‌شود؛ فقط اجرای دستی این گردش‌کار Worker را deploy می‌کند. از تنظیمات موجود `worker/wrangler.jsonc` و منابع متصل به همین Worker استفاده می‌کند؛ هیچ Worker یا حساب تازه‌ای نمی‌سازد.
 
 ## نکته‌ی عملیاتی
 
