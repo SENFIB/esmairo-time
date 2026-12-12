@@ -15,7 +15,7 @@ else {
 function createWindow() {
   win = new BrowserWindow({
     width: 1280, height: 820, minWidth: 420, minHeight: 560,
-    backgroundColor: '#0b0b14', title: 'ESMAIRO Time Admin', autoHideMenuBar: true,
+    backgroundColor: '#0b0b14', title: 'Esmairo Time Admin', autoHideMenuBar: true,
     icon: path.resolve(__dirname, '../assets/icon.ico'),
     webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true }
   });

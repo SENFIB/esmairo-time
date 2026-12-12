@@ -1,6 +1,6 @@
 {
   "appId": "com.esmairo.time.admin",
-  "appName": "ESMAIRO Time Admin",
+  "appName": "Esmairo Time Admin",
   "webDir": "web",
   "server": {
     "url": "https://esmairo-time.senfib-1373.workers.dev/admin/",

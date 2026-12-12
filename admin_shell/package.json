@@ -20,12 +20,12 @@
   },
   "build": {
     "appId": "com.esmairo.time.admin",
-    "productName": "ESMAIRO Time Admin",
+    "productName": "Esmairo Time Admin",
     "directories": { "output": "dist" },
     "files": ["electron/**/*", "web/**/*", "assets/**/*", "package.json"],
     "compression": "maximum",
     "electronLanguages": ["en-US"],
     "win": { "icon": "../worker/admin/icon.ico", "target": ["portable"] },
-    "portable": { "artifactName": "ESMAIRO-Time-Admin-${version}-Windows-${arch}.${ext}" }
+    "portable": { "artifactName": "Esmairo-Time-Admin-${version}-Windows-${arch}.${ext}" }
   }
 }

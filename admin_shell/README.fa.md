@@ -20,6 +20,8 @@ npx wrangler deploy --config worker/wrangler.jsonc
 
 آدرس پنل: `https://esmairo-time.senfib-1373.workers.dev/admin/` (اگر مقصد Worker تغییر کرد، آدرس پوسته‌ی Capacitor و مقصد پیش‌فرض Electron را هم به‌روز کنید).
 
+نام نمایشی برنامه در هر دو سیستم‌عامل **Esmairo Time Admin** است. صفحهٔ ورود ممکن است برای همه قابل مشاهده باشد، اما هیچ داده یا عملیات مدیریتی بدون `ADMIN_KEY` معتبر و نشست کوتاه‌عمر سرور در دسترس نیست؛ کلید فقط باید به‌عنوان Secret در همان Worker نگهداری شود و نباید داخل APK/EXE، مخزن یا برای دیگران فرستاده شود. تلاش‌های ناموفق ورود نیز به ازای IP محدود می‌شوند.
+
 ## ساخت خروجی‌ها با GitHub Actions
 
 از تب **Actions**، گردش‌کار **Build Admin Apps** را با **Run workflow** اجرا کنید. خروجی Windows x64 به‌صورت EXE قابل حمل و خروجی Android به‌صورت APK دیباگ در Artifactهای همان اجرا قرار می‌گیرند. APK فعلی Debug است و امضای انتشار فروشگاهی ندارد.
